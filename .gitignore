@@ -29,3 +29,7 @@ __pycache__/
 .venv/
 build/
 docs/testes-core.md
+
+# Entrega e registos de ensaios
+entrega/
+ott-logs/

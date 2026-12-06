@@ -1,26 +1,537 @@
-\documentclass[11pt,a4paper]{article}
+% Relatório do TP2 de ESR (Serviço Over the Top para entrega de multimédia), formato LNCS.
+% Compilar nesta pasta com:  make -C docs/relatorio      (ou: pdflatex main && pdflatex main)
+\documentclass[runningheads,a4paper]{llncs}
+
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[portuguese]{babel}
 \usepackage{graphicx}
-\usepackage{hyperref}
-\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{url}
+\usetikzlibrary{arrows.meta,positioning,calc}
 
-\title{ESR -- Trabalho Prático 2}
-\author{Nome do Aluno}
-\date{\today}
+\def\lastandname{\unskip{} e}
+\renewcommand{\keywordname}{{\bfseries Palavras-chave:}}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\newcommand{\ott}{\texttt{ott}}
+\newcommand{\ntestes}{285}
+
+\pdfpagewidth=210mm
+\pdfpageheight=297mm
+\addtolength{\hoffset}{-3.5mm}
+\pdfinfo{/Title (Servico OTT para distribuicao de video sobre um overlay aplicacional)
+  /Author (Francisco Martins, Luis Pires, Lourenco Nobrega)}
 
 \begin{document}
-\maketitle
-\tableofcontents
-\newpage
 
+\title{Um serviço \emph{Over the Top} para distribuição de vídeo sobre uma rede overlay aplicacional}
+\titlerunning{Serviço OTT sobre um overlay aplicacional}
+\author{Francisco Martins (PG65410) \and Luís Pires (PG62407) \and Lourenço Nóbrega (PG63996)}
+\authorrunning{F. Martins, L. Pires e L. Nóbrega}
+\institute{Mestrado em Engenharia Informática, Universidade do Minho\\
+Engenharia de Serviços em Rede -- TP2, 2026/2027}
+
+\maketitle
+
+\begin{abstract}
+Construímos um serviço de distribuição de vídeo em tempo real sobre uma rede overlay
+aplicacional, em Python e só com a biblioteca standard. Todos os nós correm o mesmo programa. Ligam-se
+por TCP aos vizinhos que o bootstrapper lhes indica, medem a latência de cada ligação e usam-na para
+escolher, por fluxo, o caminho até ao servidor que menos tempo demora. Um cliente só pede o fluxo quando
+o quer ver, e o pedido sobe pela árvore até encontrar um nó que já o recebe, de modo que cada ligação
+leva uma única cópia do vídeo, que segue em UDP. Testámos a solução no emulador CORE em cinco cenários,
+com dois servidores e dois fluxos por servidor, e provocámos quedas de nós, atrasos e ligações em baixo.
+Os nós reparam as rotas em milissegundos quando há alternativa e perdem o vídeo durante alguns
+segundos quando a falha só é detetada por \emph{timeout}. Também mostramos onde a solução tem limites,
+como a perda de imagens inteiras quando se perde um só fragmento IP.
+\keywords{Overlay aplicacional \and Encaminhamento por latência \and Multicast aplicacional \and Vídeo em tempo real \and CORE.}
+\end{abstract}
+
+%=====================================================================
 \section{Introdução}
 
-\section{Desenvolvimento}
+Quando muitos clientes querem ver o mesmo vídeo, a solução mais simples, em que cada um abre uma ligação
+ao servidor, deixa de funcionar depressa: o servidor tem de gerar tantos fluxos idênticos quantos os
+clientes e a ligação à saída dele passa a ser o estrangulamento. O enunciado propõe a alternativa
+habitual nos serviços \emph{Over the Top}: um conjunto de nós em sistemas terminais forma uma rede
+overlay por cima da rede IP, e é essa rede que replica o vídeo perto dos clientes. Cada ligação do overlay
+é uma conexão TCP ou UDP que atravessa vários routers da rede de suporte.
 
-\input{e1_overlay}
+O que construímos tem três partes que dependem umas das outras. A primeira é a rede overlay em si: como
+um nó entra, quem são os seus vizinhos, como se percebe que um vizinho desapareceu. A segunda é o
+encaminhamento: como cada nó fica a saber por onde chega ao servidor, que caminho escolhe quando há
+vários e como o vídeo passa a ser replicado só onde é preciso. A terceira é o transporte do vídeo em
+UDP, com o formato de pacote que permite a cada nó saber a que fluxo pertence e de que vizinho veio.
+Seguimos a Estratégia~2 do enunciado para a construção do overlay (um nó conhecido, o bootstrapper, que
+devolve os vizinhos) e a Estratégia~1 para as rotas (o servidor anuncia, o cliente ativa), e acrescentámos
+a Estratégia~1 de overlay (vizinhos na linha de comandos) para depurar.
 
-\section{Conclusão}
+O resto do artigo segue a estrutura recomendada. A Secção~\ref{sec:arq} descreve a arquitetura e as
+escolhas principais, a Secção~\ref{sec:proto} especifica as mensagens e as interações, a
+Secção~\ref{sec:impl} dá os detalhes de implementação, a Secção~\ref{sec:testes} apresenta os testes e
+os resultados (incluindo o que correu mal) e a Secção~\ref{sec:concl} fecha com as conclusões e o que
+ficaria por fazer.
+
+%=====================================================================
+\section{Arquitetura da solução}
+\label{sec:arq}
+
+\subsection{Um programa para todos os nós}
+
+Um nó do overlay é uma instância do programa \ott. Não há três programas (servidor, intermédio,
+cliente): o papel de cada nó resulta de duas opções da linha de comandos e da sua posição na rede.
+Um nó com \texttt{--publish-flow} é um servidor de vídeo, um nó com \texttt{--subscribe} é um cliente, e
+um nó sem nenhuma das duas só reencaminha. O servidor é também o bootstrapper (\texttt{--serve}), como o
+enunciado sugere, e é ele próprio um nó do overlay. A Figura~\ref{fig:camadas} mostra as camadas por que
+passa uma mensagem ou um pacote de vídeo dentro de um nó.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,
+  caixa/.style={draw,rounded corners=2pt,font=\scriptsize,minimum height=.75cm,minimum width=3.4cm,
+    text width=3.2cm,align=center,inner sep=2pt},
+  seta/.style={-{Stealth[length=1.6mm]},thin}]
+  \node[caixa] (fwd) at (0,2.6) {\texttt{forwarding.py}: UDP, replicação e RPF};
+  \node[caixa] (str) at (4.1,2.6) {\texttt{streaming/}: pacote RTP, emissor, recetor};
+  \node[caixa] (rot) at (0,1.3) {\texttt{routing.py}: rotas, anúncios, ramos ativos};
+  \node[caixa] (sub) at (4.1,1.3) {\texttt{subscriptions.py}: que servidor pedir};
+  \node[caixa] (rt) at (8.2,1.3) {\texttt{routetest.py}: teste dos percursos};
+  \node[caixa] (node) at (0,0) {\texttt{node.py}: ligações TCP, HELLO, PING/PONG, RTT};
+  \node[caixa] (boot) at (4.1,0) {\texttt{bootstrapper.py}: vizinhos e substitutos};
+  \node[caixa] (cli) at (8.2,0) {\texttt{cli.py}: compõe as peças (\ott)};
+  \draw[seta] (rot) -- (node); \draw[seta] (fwd) -- (rot); \draw[seta] (sub) -- (rot);
+  \draw[seta] (str) -- (fwd); \draw[seta] (boot) -- (node); \draw[seta] (rt) -- (sub);
+  \draw[seta] (cli) -- (boot);
+\end{tikzpicture}
+\caption{Módulos de um nó. As setas vão do módulo que usa para o módulo usado; \texttt{cli.py}
+apenas compõe as peças.}
+\label{fig:camadas}
+\end{figure}
+
+A dependência segue numa só direção, e foi isso que nos permitiu trabalhar em paralelo: o
+módulo de rotas só conhece a interface pública do nó (\texttt{register\_\allowbreak handler}, \texttt{send},
+eventos de vizinho e \texttt{rtt}), o plano de dados só consulta a tabela de rotas, e o programa
+principal limita-se a ligar tudo.
+
+\subsection{Escolhas de desenho}
+
+\textbf{Controlo em TCP, vídeo em UDP.} Para as mensagens de controlo (registo, anúncios, pedidos de
+ativação) queremos fiabilidade, e a queda de uma conexão TCP é a forma mais direta de saber que um vizinho
+desapareceu. O vídeo não pode esperar por retransmissões, por isso segue em UDP, como no exemplo do
+livro.
+
+\textbf{Métrica: latência acumulada.} Os saltos dão o caminho mais curto, não o mais rápido, e o
+enunciado pede métricas da rede. Cada nó mede o RTT de cada vizinho com o mesmo \texttt{PING}/\texttt{PONG}
+que usa para saber se o vizinho está vivo, e o custo de uma ligação é metade desse RTT (média móvel). O
+custo de um caminho é a soma dos custos das ligações; os saltos só desempatam.
+
+\textbf{Árvore de distribuição por fluxo, com ramos partilhados.} Os anúncios do servidor
+dizem a cada nó por que vizinho se chega ao servidor (o \emph{montante}); o pedido de um cliente sobe por
+esse caminho e deixa em cada nó o vizinho de onde veio (um \emph{destino a jusante}). O vídeo desce
+por esses destinos. Quando dois clientes partilham o início do caminho, o segundo pedido pára no
+primeiro nó que já recebe o fluxo, e a ligação comum leva uma só cópia.
+
+\textbf{Estado por (servidor, fluxo).} A tabela de rotas é indexada pelo par, nunca só pelo fluxo.
+Isto permite dois servidores com fluxos diferentes (o requisito mínimo) e também o mesmo fluxo em dois
+servidores, de que falamos na Secção~\ref{sec:proto}.
+
+\subsection{Cenários}
+
+Os três cenários do enunciado estão em \texttt{topologies/} (XML do CORE, overlay em JSON e um
+\emph{plano} que diz o que corre em cada nó). O cenário~1 tem quatro nós; o cenário~2, cinco nós
+com dois intermédios ligados em triângulo; o cenário~3 é a Figura~1 do enunciado, com onze nós overlay
+sobre dez routers FRR com OSPF. A Figura~\ref{fig:cen3} mostra o overlay do cenário~3 e a árvore que o
+\texttt{filme\_a} forma com quatro clientes ativos. Para o requisito de dois servidores com dois fluxos
+distintos acrescentámos o cenário~5, um anel de quatro nós com dois servidores em lados opostos e dois nós
+de acesso; o cenário~4, uma teia de treze routers, serve para ver caminhos de custo igual.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1.05cm,y=1.05cm,
+  o/.style={draw,circle,font=\scriptsize,minimum size=.72cm,inner sep=0pt,fill=white},
+  s/.style={draw,rounded corners=2pt,font=\scriptsize,minimum width=.9cm,minimum height=.62cm,fill=black!10},
+  ligacao/.style={black!30,thin},
+  arvore/.style={thick,-{Stealth[length=1.8mm]}},
+  arvoreb/.style={thick,dashed,-{Stealth[length=1.8mm]}}]
+  \node[s] (O1) at (9.6,0) {O1 (S1)};
+  \node[o] (O2) at (7.9,0) {O2};
+  \node[o] (O3) at (7.9,1.6) {O3};
+  \node[o] (O4) at (9.6,1.6) {O4};
+  \node[o] (O7) at (5.4,0) {O7};
+  \node[o] (O8) at (5.4,-1.5) {O8};
+  \node[o] (O5) at (3.2,1.5) {O5};
+  \node[o] (O6) at (3.2,-0.9) {O6};
+  \node[o] (O10) at (0.9,2.1) {O10};
+  \node[o] (O11) at (3.2,3.0) {O11};
+  \node[o] (O9) at (0.9,-1.5) {O9};
+  \draw[ligacao] (O3) -- node[above,font=\tiny,black!60]{10 ms} (O5);
+  \draw[ligacao] (O5) -- (O6);
+  \draw[arvore] (O1) -- (O2); \draw[arvore] (O2) -- (O3); \draw[arvore] (O3) -- (O4);
+  \draw[arvore] (O2) -- (O7); \draw[arvore] (O7) -- (O8); \draw[arvore] (O7) -- (O6);
+  \draw[arvore] (O7) -- (O5); \draw[arvore] (O6) -- (O9); \draw[arvore] (O5) -- (O10);
+  \draw[arvoreb] (O5) -- (O11);
+\end{tikzpicture}
+\caption{Cenário 3. A cinzento, as ligações overlay sem tráfego. A traço contínuo, a árvore do
+\texttt{filme\_a} (clientes O4, O8, O9 e O10); a tracejado, o ramo do \texttt{filme\_b} para o O11. A
+ligação O3--O5 leva 10~ms de atraso de base, o que faz o O5 preferir sempre o O7.}
+\label{fig:cen3}
+\end{figure}
+
+%=====================================================================
+\section{Especificação dos protocolos}
+\label{sec:proto}
+
+\subsection{Formato das mensagens}
+
+As mensagens de controlo são objetos JSON em UTF-8 precedidos por quatro bytes (\emph{big-endian}) com o
+tamanho do JSON, até 1~MiB, com o envelope \texttt{\{type, src, data\}}. Preferimos o prefixo de
+tamanho à linha terminada em \texttt{\textbackslash n} que o guião sugeria porque delimita a mensagem sem
+depender do conteúdo e permite recusar uma mensagem gigante antes de a ler. Cada tipo tem campos
+obrigatórios, validados ao enviar e ao receber. Uma mensagem inválida entre vizinhos fecha a ligação,
+para que um nó com um defeito não deixe o vizinho num estado incoerente. A Tabela~\ref{tab:msgs} lista os
+tipos.
+
+\begin{table}[t]
+\caption{Mensagens de controlo (TCP, porta 5000).}
+\label{tab:msgs}
+\centering
+\small
+\begin{tabular}{@{}l p{4.2cm} p{4.6cm}@{}}
+\toprule
+Tipo & Campos & Função \\
+\midrule
+\texttt{HELLO} & -- & primeira mensagem de uma ligação \\
+\texttt{PING}/\texttt{PONG} & \texttt{ts} & vivacidade e RTT \\
+\texttt{BYE} & \texttt{reason} (opcional) & saída limpa; ligação duplicada \\
+\texttt{REGISTER} & -- & registo no bootstrapper \\
+\texttt{NEIGHBORS} & \texttt{neighbors} & vizinhos \texttt{\{id, host, port\}} \\
+\texttt{REPLACE} & \texttt{have}, \texttt{lost}, \texttt{need} & pede vizinhos substitutos \\
+\texttt{ERROR} & \texttt{reason} & nó desconhecido do ficheiro \\
+\texttt{ANNOUNCE} & \texttt{server\_id}, \texttt{flow}, \texttt{epoch}, \texttt{metric}, \texttt{delay} & anúncio de um fluxo \\
+\texttt{ACTIVATE}/\texttt{DEACTIVATE} & \texttt{server\_id}, \texttt{flow}, (\texttt{subscriber\_id}) & abre/fecha o ramo \\
+\texttt{WITHDRAW} & \texttt{server\_id}, \texttt{flow}, \texttt{epoch} & o nó perdeu o caminho \\
+\texttt{ROUTE\_TEST} & \texttt{server\_id}, \texttt{flow}, \texttt{seq}, \texttt{path} & teste dos percursos \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Construção e manutenção do overlay}
+
+Um nó que arranca com \texttt{ott -b <bootstrapper>} envia \texttt{REGISTER} ao servidor. O servidor lê um
+ficheiro de topologia escrito à mão e devolve os vizinhos desse nó (\texttt{NEIGHBORS}), ou \texttt{ERROR}
+se o identificador não existir. Cada aresta do ficheiro vale nos dois sentidos e os dois lados tentam
+ligar-se. Isto parece redundante, mas é necessário no CORE, onde em ligações diretas só um dos lados
+alcança o outro, e torna o arranque independente da ordem. Se um vizinho está em baixo, o nó volta a
+tentar de 2 em 2 segundos.
+
+Quando dois nós se ligam ao mesmo tempo ficam com duas conexões. Ficamos com a iniciada pelo nó de menor
+identificador, e quem fecha a outra envia antes \texttt{BYE} com \texttt{reason="duplicate"}. Sem este
+cuidado, o lado que já tinha dado a conexão perdedora como ativa declarava o vizinho caído e voltava a
+declará-lo vivo logo a seguir, e o módulo de rotas via uma queda que nunca existiu. Só reparámos nisto
+quando medimos arranques simultâneos; passou a haver um teste automático.
+
+A vivacidade é tratada com \texttt{PING} de 2 em 2 segundos a todos os vizinhos. Passados 6 segundos sem
+receber nada, o vizinho é dado como morto. O fecho da conexão (processo morto ou \texttt{BYE}) é
+detetado de imediato, e o \emph{timeout} fica para quando o nó congela ou o caminho é cortado sem que o
+TCP dê por isso. O \texttt{PONG} devolve o \texttt{ts} do \texttt{PING}, por isso o RTT mede-se com o
+relógio de quem pergunta, sem sincronizar relógios. Com \texttt{--min-neighbors X}, um nó que fica com menos
+de $X$ vizinhos durante 5~s envia \texttt{REPLACE}; o bootstrapper propõe nós já registados, perto dos
+vizinhos atuais. A opção vem desligada por omissão: os clientes são folhas e não devem ser forçados a ter
+$X$ vizinhos.
+
+\subsection{Rotas: do anúncio ao pedido do cliente}
+
+O servidor envia a cada 5~s um \texttt{ANNOUNCE} por fluxo que publica, com uma \emph{época} (a hora de
+arranque em milissegundos, mais um por ronda), a métrica em saltos e o atraso acumulado, inicialmente zero.
+Cada nó que o recebe guarda o anúncio como candidato (um por vizinho), escolhe o montante, soma ao atraso o
+custo da ligação por onde veio e reenvia aos outros vizinhos, menos ao montante. Não há TTL na mensagem:
+a inundação acaba porque um nó só reenvia quando aprende algo novo e nunca devolve o anúncio ao emissor.
+
+\textbf{Escolha do montante.} O candidato de menor atraso acumulado ganha. Para um nó não oscilar entre dois
+caminhos quase iguais, só troca de montante se o novo caminho for melhor em mais de 20\,\% e em mais de
+1~ms; a menos de metade desse limiar os caminhos contam como empatados e decide o número de saltos e,
+em último caso, o identificador. A latência muda com o tempo, e a troca de montante deixa uma falha curta no
+vídeo, por isso evitá-la quando a diferença não compensa é a decisão mais importante desta parte.
+
+\textbf{Condição de viabilidade.} Trocar apenas a regra de escolha dos saltos para a latência cria
+ciclos: se o RTT para o montante sobe sem chegar nenhum anúncio novo, um vizinho que nos usa pode parecer
+de repente mais rápido do que o montante e passar a ser escolhido. Adotámos a condição do Babel
+(RFC~8966): só servem como candidatos os vizinhos de uma época mais recente, ou da mesma época com
+(atraso, saltos) estritamente menores do que o melhor que o nó já anunciou nessa época. Ao longo de um
+caminho o par só cresce, por isso um vizinho cujo caminho passe por nós nunca é viável. Num teste com uma
+rede simulada encontrámos um ciclo sem esta condição.
+
+\textbf{Ativação.} As rotas existem sempre mas começam inativas. Quando o cliente quer o fluxo, envia
+\texttt{ACTIVATE} ao montante; cada nó acrescenta o vizinho aos destinos e só propaga o pedido se o
+fluxo ainda não estava ativo nele. Para sair, \texttt{DEACTIVATE}, propagado quando o último destino
+desaparece. A tabela de um nó tem a forma do enunciado:
+\{\textit{fluxo}: \texttt{filme\_a}, \textit{origem} (montante): O2, \textit{custo}: 2 saltos e cerca de 1,5~ms,
+\textit{destinos}: O8, O6, O5, \textit{estado}: ativa\}, que é a do O7 no cenário~3.
+
+\textbf{Falhas.} Se o montante cai, o nó procura entre os candidatos viáveis o de menor latência e, se o
+encontra, passa para ele com um novo \texttt{ACTIVATE}, sem avisar mais ninguém (\emph{reparação rápida}).
+Se não encontra, retira a rota, apaga os destinos a jusante e envia \texttt{WITHDRAW} a todos os
+vizinhos; a retirada desce pela árvore e os clientes ficam com o pedido pendente, que se reabre quando o
+caminho é reaprendido. Uma rota retirada só aceita épocas maiores do que a retirada durante 30~s, o
+que impede que anúncios velhos ainda em trânsito formem um ciclo fantasma. Como a época do servidor vem do
+relógio, um servidor reiniciado anuncia sempre uma época maior e é aceite logo. Como rede de segurança,
+um candidato sem anúncios há 30~s é esquecido, e uma rota sem caminho, destinos nem subscritores deixa de
+existir na tabela.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,
+  vida/.style={dashed,black!40},
+  nome/.style={font=\scriptsize,draw,rounded corners=2pt,minimum width=1.2cm},
+  msg/.style={-{Stealth[length=1.6mm]},thin},
+  rotulo/.style={font=\scriptsize,fill=white,inner sep=1.5pt}]
+  \foreach \x/\n in {0/S1,3/O2,6/O7,9/C} {
+    \node[nome] (\n) at (\x,0) {\n};
+    \draw[vida] (\x,-.3) -- (\x,-5.3);
+  }
+  \draw[msg] (0,-.7) -- node[rotulo]{\texttt{ANNOUNCE} m=0} (3,-.7);
+  \draw[msg] (3,-1.1) -- node[rotulo]{m=1, $\tau$=0,8} (6,-1.1);
+  \draw[msg] (6,-1.5) -- node[rotulo]{m=2, $\tau$=1,6} (9,-1.5);
+  \draw[msg] (9,-2.2) -- node[rotulo]{\texttt{ACTIVATE}} (6,-2.2);
+  \draw[msg] (6,-2.6) -- node[rotulo]{\texttt{ACTIVATE}} (3,-2.6);
+  \draw[msg] (3,-3.0) -- node[rotulo]{\texttt{ACTIVATE}} (0,-3.0);
+  \draw[msg,very thick] (0,-3.7) -- node[rotulo]{RTP/UDP, 20 imagens/s} (3,-3.7);
+  \draw[msg,very thick] (3,-4.0) -- (6,-4.0);
+  \draw[msg,very thick] (6,-4.3) -- (9,-4.3);
+\end{tikzpicture}
+\caption{Do anúncio ao vídeo numa cadeia (m = saltos, $\tau$ = atraso acumulado em ms). O anúncio desce
+até ao cliente, o pedido sobe pelo caminho inverso e o vídeo desce só depois disso.}
+\label{fig:seq}
+\end{figure}
+
+\subsection{Plano de dados}
+
+O vídeo segue em UDP na porta 6000. Cada datagrama leva um pequeno cabeçalho do overlay (origem, fluxo e o
+identificador do nó que o enviou) seguido de um pacote RTP (RFC~3550) com uma imagem JPEG, com número de
+sequência e \emph{timestamp} de 90~kHz, de onde saem as perdas e o \emph{jitter}. Um nó que recebe o
+datagrama consulta a tabela, entrega-o ao recetor local se houver e envia uma cópia a cada destino
+ativo. Só aceita datagramas do montante atual (\emph{reverse path forwarding} estrito): isto elimina cópias
+duplicadas quando o montante muda e quebra ciclos de dados, e custa uma falha curta na troca. O vizinho de
+entrada é identificado pelo identificador que vai no cabeçalho e não pelo IP de origem. Usámos primeiro o
+IP, e falhou no CORE: um router com várias interfaces envia o UDP por uma interface diferente da que
+fez a ligação TCP, e o nó descartava todo o vídeo recebido depois de uma reparação.
+
+\subsection{Teste dos percursos e subscrição de um fluxo em dois servidores}
+
+Com \texttt{--route-test S}, o servidor gera de $S$ em $S$ segundos um \texttt{ROUTE\_TEST} por fluxo. A
+mensagem segue a mesma árvore do vídeo; cada nó junta o seu identificador a \texttt{path}, regista uma
+linha de \emph{log} e reenvia a cópia aos destinos ativos. O cliente fica com o caminho completo
+(\texttt{S1>O2>O7>O8}), que se compara com a árvore da tabela. Não mede atraso, porque os relógios dos
+nós não estão sincronizados.
+
+O mesmo fluxo pode existir em dois servidores (uma réplica). Com \texttt{--subscribe} e só o nome do fluxo,
+o cliente escolhe localmente o servidor de menor latência acumulada entre os que têm caminho, e passa
+para outro assim que o seu deixa de ter caminho. Com os dois alcançáveis, só troca se a diferença
+exceder a histerese e passarem pelo menos 5~s desde a última troca. Fica tudo no cliente e não há
+mensagens novas.
+
+%=====================================================================
+\section{Implementação}
+\label{sec:impl}
+
+O código está em Python 3 e usa apenas a biblioteca standard, o que permite correr em qualquer nó do CORE
+sem instalar nada. Um nó tem uma \emph{thread} a aceitar ligações, uma de leitura por vizinho e uma de
+manutenção (ligar a vizinhos em falta, \texttt{PING}, \emph{timeouts} e substitutos); a tabela de rotas
+tem mais duas (anúncios periódicos e expiração), o plano de dados uma para o socket UDP e cada fonte de
+vídeo uma para o seu ritmo. Todos os eventos de vizinho e os \emph{handlers} correm nas \emph{threads}
+do nó, por isso são curtos e uma exceção num \emph{handler} é registada sem fechar a ligação.
+
+Um defeito que só se viu no CORE merece menção por ser fácil de repetir: a tabela decidia os envios sob um
+\emph{lock} e enviava-os depois de o largar, e duas \emph{threads} podiam trocar a ordem de um
+\texttt{ACTIVATE} e de um \texttt{DEACTIVATE} consecutivos. Ficava um ramo órfão a enviar vídeo para um nó
+que o descartava. Passámos a pôr as mensagens numa fila única, enviada por ordem.
+
+Os parâmetros por omissão são: \texttt{PING} 2~s, morto aos 6~s, anúncio 5~s, tempo de vida de uma rota
+30~s, histerese de 20\,\% e 1~ms, 20 imagens por segundo. O RTT é uma média móvel com peso 0,3 na última
+amostra. Ativámos \texttt{TCP\_NODELAY} em todas as ligações entre vizinhos: o algoritmo de Nagle retinha as
+mensagens pequenas e o RTT medido com 20~ms de atraso em cada lado dava 60 a 80~ms em vez de 41~ms.
+
+Para testar e demonstrar construímos ainda o \texttt{ottctl} e um painel web. O \texttt{ottctl} lança um
+cenário (no CORE, com \texttt{vcmd}, ou em localhost, com um IP de loopback por nó), provoca falhas e
+atrasos, e corre testes automáticos que escolhem os nós e as ligações a partir do caminho que o nó mediu.
+O painel mostra a topologia, a tabela de rotas de cada nó, o caminho de cada cliente, o vídeo recebido
+e permite aplicar atrasos nos troços do underlay. Não faz parte do que o enunciado pede e só lê o
+estado que cada nó escreve (\texttt{--status-file}).
+
+%=====================================================================
+\section{Testes e resultados}
+\label{sec:testes}
+
+Há \ntestes{} testes automáticos (\texttt{python3 -m unittest discover}), com nós reais em localhost para
+as interações entre módulos, e ensaios no CORE 9.2.1 (routers FRR com OSPF, hello de 2~s e dead de 6~s)
+para as falhas e os atrasos. Nos ensaios do CORE, cada ação foi registada com a hora e os tempos saem da
+diferença para as horas dos \emph{logs} de cada nó.
+
+\subsection{Overlay}
+
+A Tabela~\ref{tab:e1} resume as medições do overlay com os parâmetros por omissão. Quando o processo
+morre ou faz Ctrl-C, o TCP fecha e o vizinho sabe-o em milissegundos. Quando o nó congela, ou a ligação é
+cortada por baixo sem fechar o TCP, só o \emph{timeout} o apanha, entre 5 e 8 segundos, conforme o último
+sinal tenha chegado mais cedo ou mais tarde.
+
+\begin{table}[t]
+\caption{Overlay: mínimo / média / máximo, em segundos. Localhost: 10 a 30 repetições por medida.
+CORE: 10 repetições.}
+\label{tab:e1}
+\centering
+\small
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Medida & localhost & CORE \\
+\midrule
+Processo morto: deteção nos vizinhos & 0,00 / 0,01 / 0,01 & 0,01 / 0,02 / 0,03 \\
+Reentrada do nó (todos os vizinhos ligados) & 0,97 / 0,99 / 0,99 & 1,86 / 1,89 / 1,92 \\
+Nó congelado (\emph{timeout}) & 5,00 / 6,34 / 7,00 & -- \\
+Ligação em baixo (\texttt{ip link down}) & -- & 5,55 / 5,96 / 6,03 \\
+Substituto de vizinho & 7,01 / 7,01 / 7,02 & 7,18 / 7,23 / 7,29 \\
+Arranque simultâneo (overlay completo) & 2,05 / 2,06 / 2,06 & 2,24 / 2,45 / 4,20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O RTT medido no CORE sem atraso fica entre 1 e 2~ms, bastante acima dos 0,1~ms do \texttt{ping}, porque
+inclui o processamento em Python. Com 20~ms de atraso em cada sentido numa ligação, mede 41,1 a 41,6~ms.
+
+\subsection{Rotas e falhas}
+
+A Tabela~\ref{tab:rotas} reúne os ensaios que mais dizem sobre o comportamento das rotas. Em todos os
+casos de reparação com alternativa viável o nó muda de montante no mesmo milissegundo em que deteta a queda,
+e os clientes abaixo perdem zero ou uma imagem. O que custa segundos é a deteção, quando o TCP não
+fecha: no ensaio da ligação cortada, o cliente ficou 6,05~s sem vídeo (121 imagens), quase exatamente
+os 6~s do \emph{timeout}, embora o nó reparasse de imediato depois de o detetar.
+
+\begin{table}[t]
+\caption{Ensaios de rotas no CORE (cenários 2, 3 e 5).}
+\label{tab:rotas}
+\centering
+\small
+\begin{tabular}{@{}p{4.0cm} p{7.6cm}@{}}
+\toprule
+Ensaio & Resultado \\
+\midrule
+Atraso de 20~ms no S1$\rightarrow$O2 (c.~2) & O2 passa para o caminho via O1 uma só vez, 1,7~s depois; 1 imagem perdida; ao retirar o atraso volta ao S1 só ao fim de cerca de 20~s (média móvel do RTT) \\
+Ligação O2--S1 em baixo (c.~2) & deteção por \emph{timeout} aos 5,1 e 6,1~s; O2 repara via O1 sem \texttt{WITHDRAW}; cliente 6,05~s sem vídeo \\
+Queda do O3 (c.~3, O5 a receber) & O5 repara via O7 no mesmo milissegundo; O10 e O11 sem perdas; O4, que só tem o O3 como vizinho, retira a rota \\
+Queda do O7 (c.~3) & O5 repara via O3 em 57~ms; o O6 não tem alternativa viável e retira; o O9 perde 4,7~s até à ronda seguinte \\
+Queda do servidor e reinício (c.~3) & \texttt{WITHDRAW} chega aos 5 clientes em 3~ms, sem rota fantasma; vídeo de volta em 1 a 2~s depois do reinício \\
+Dois servidores (c.~5), queda do S2 & os fluxos do S1 não perdem nenhuma imagem; o \texttt{filme\_d} volta em cerca de 1~s ao reiniciar o S2 \\
+Réplica (c.~5), queda do S1 & o C5 passa o \texttt{filme\_c} para o S2 em 5~ms e o C1 em 100~ms, sem imagens perdidas \\
+Nó suplente entra (c.~5) & ligado aos vizinhos em 1,2~s; os clientes isolados voltam a ver vídeo 1,3~s depois \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Os ensaios do cenário~3 desta tabela foram feitos antes de fixarmos os custos OSPF descritos adiante, em
+que o O5 podia receber do O3 ou do O7. Mostram o comportamento das reparações, mas a árvore concreta que
+cada ensaio assumia mudou, e por isso o O5 recebe agora sempre do O7.
+
+Quanto à poupança de tráfego, no cenário~3 o \texttt{filme\_a} com quatro clientes (O4, O8, O9 e O10) usa
+9 ligações overlay. Se cada cliente recebesse o seu próprio fluxo, os caminhos somavam 14.
+
+\subsection{Streaming}
+
+Medimos o vídeo em localhost, com uma cadeia S1--A--B--C, um cliente em cada nó e o filme do livro (500
+imagens a 20 por segundo), usando o relógio monotónico partilhado para calcular o atraso de cada imagem
+(Tabela~\ref{tab:stream}). Em localhost não há atraso de rede, por isso o que se vê é o custo do
+programa: cerca de 0,7~ms por salto e um \emph{jitter} abaixo de 0,25~ms, sem perdas.
+
+\begin{table}[t]
+\caption{Vídeo em localhost, cadeia S1--A--B--C (500 imagens por cliente).}
+\label{tab:stream}
+\centering
+\small
+\begin{tabular}{@{}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{}}
+\toprule
+Cliente & saltos & perdidas & atraso médio & p95 & \emph{jitter} \\
+\midrule
+A & 1 & 0 & 0,94 ms & 1,14 ms & 0,13 ms \\
+B & 2 & 0 & 1,65 ms & 2,02 ms & 0,18 ms \\
+C & 3 & 0 & 2,32 ms & 2,87 ms & 0,24 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O que nos preocupa mais é o tamanho das imagens. Cada imagem do filme (8,3~KiB em média) vai num só
+datagrama UDP, que o IP parte em seis fragmentos em média (entre 4 e 10); perdido um fragmento perde-se a
+imagem toda. Com a probabilidade de perda $p$ de um pacote IP, a probabilidade de perder uma imagem de $k$
+fragmentos é $1-(1-p)^k$. Com os tamanhos reais, 1\,\% de perdas dá 6\,\% de imagens perdidas e 10\,\% de
+perdas dá 48\,\%, valor próximo dos 44\,\% que medimos no CORE com \texttt{netem loss 10\%}. Uma melhoria
+óbvia é fragmentar a imagem em pacotes RTP pequenos, como faz o RFC~2435, mas não a fizemos.
+
+\subsection{Problemas que os ensaios mostraram}
+
+Quase todos os defeitos só apareceram no CORE ou com nós reais, e vale a pena enumerá-los porque
+mostram o que os testes de uma só máquina escondem. As ligações duplicadas geravam quedas falsas, a
+identificação do vizinho de entrada pelo IP falhava com routers de várias interfaces, o Nagle inflacionava o
+RTT, uma rota retirada aceitava anúncios velhos e formava um ciclo que só o tempo de vida desfazia, e duas
+mensagens de ativação trocavam de ordem. Um cliente com um só vizinho retirava a rota quando o
+montante reparava por um caminho 0,1~ms mais lento (o anúncio deixava de ser viável), e passámos a aceitar
+esse anúncio nos nós que não têm a quem reencaminhar. Por fim, um cliente que subscreve um fluxo
+presente em dois servidores escolhia o servidor antes de ter medido as latências e trocava logo a seguir;
+passou a esperar pelas medições ou 10 segundos.
+
+\subsection{Dois caminhos e determinismo da árvore}
+
+Ao abrir o cenário~3 duas vezes, arrancando os nós por ordens diferentes, vimos árvores diferentes, e
+no painel apareciam duas linhas entre o O7 e a zona do O5 e do O6. As duas coisas têm causas distintas.
+
+A primeira é o desenho de propósito: dois caminhos cuja latência difere menos do que a histerese são
+tratados como iguais, e o nó fica com o que já tinha, que depende de quem anunciou primeiro. O O5 podia
+receber do O3 ou do O7, com latências acumuladas de 1,75 e 1,5~ms, e qualquer um é uma resposta correta. A segunda é do
+underlay: o O5 e o O6 tinham os IPs 10.0.0.1 e 10.0.0.2, na mesma sub-rede da ligação r9--r10, que o OSPF
+anuncia a partir dos dois routers. Do O7, três caminhos de custo igual levavam a essa sub-rede, e o
+kernel reparte as ligações por eles, de modo que as ligações O7--O5 e O7--O6 podiam passar por routers
+diferentes consoante o par de IPs.
+
+Seguimos a sugestão do docente de pôr um custo grande num dos caminhos. No underlay do cenário~3 demos
+custo OSPF 20 às ligações r6--r7, r7--r10 e r8--r10, pusemos o O5 e o O6 em interfaces de sub-redes
+diferentes (r9 para o r7 e r10 para o r8), e acrescentámos 10~ms de atraso de base à ligação r6--r9, que só a
+ligação O3--O5 usa. Escrevemos o programa \texttt{caminhos\_ip.py}, que lê o XML, calcula os caminhos de menor
+custo entre os IPs de cada par de vizinhos do overlay e avisa quando há empate. O cenário~3 antes da
+alteração tinha três sentidos com empate e agora tem zero, como o cenário~5; o teste automático
+garante que não volta a ter. Deixámos os empates do cenário~4 (a teia), onde existem de propósito. A repetição dos ensaios do CORE com esta topologia é o que falta fazer.
+
+%=====================================================================
+\section{Conclusões e trabalho futuro}
+\label{sec:concl}
+
+Entregámos um serviço OTT que cumpre os requisitos mínimos do enunciado: nós que entram e saem
+dinamicamente, vizinhos dados por um bootstrapper, rotas por fluxo escolhidas por uma métrica da rede,
+rotas alternativas, vários clientes a partilhar ramos e dois servidores com dois fluxos distintos cada.
+O que funcionou melhor foi a combinação do RTT medido no mesmo \texttt{PING} que mantém a ligação viva com
+a condição de viabilidade do Babel e a histerese: dá caminhos de menor latência sem ciclos e sem
+oscilações, e as reparações com alternativa são praticamente instantâneas. O que funcionou pior foi a
+deteção de falhas que o TCP não anuncia (6~s) e a fragilidade do vídeo à perda de pacotes, por
+causa da fragmentação IP.
+
+Algumas decisões têm um custo que assumimos. A árvore concreta depende do histórico (por causa da
+histerese), a métrica só conta a latência de um RTT medido sobre TCP, e uma troca de montante deixa uma
+falha de uma ou duas imagens por causa do RPF estrito. O ficheiro de topologia do bootstrapper é
+estático. Não há autenticação, e o identificador do nó que vai no datagrama não está protegido.
+
+Com mais tempo, faríamos quatro coisas. Fragmentar as imagens em pacotes que caibam num MTU. Medir perdas
+e \emph{jitter} com sondas UDP próprias e juntá-las à métrica, já que o TCP esconde as perdas e só as
+mostra como RTT maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os
+pôr no ficheiro de topologia. O \texttt{ROUTE\_TEST} está validado com nós reais em localhost, mas ainda não
+foi ensaiado no CORE.
+
+\begin{thebibliography}{8}
+\bibitem{kurose} Kurose, J., Ross, K.: Computer Networking: A Top-Down Approach, 9.ª ed. Pearson (2025)
+\bibitem{rfc3550} Schulzrinne, H., Casner, S., Frederick, R., Jacobson, V.: RTP: A Transport Protocol
+for Real-Time Applications. RFC 3550 (2003)
+\bibitem{rfc2435} Berc, L., Fenner, W., Frederick, R., McCanne, S., Stewart, P.: RTP Payload Format for
+JPEG-compressed Video. RFC 2435 (1998)
+\bibitem{rfc8966} Chroboczek, J., Schinazi, D.: The Babel Routing Protocol. RFC 8966 (2021)
+\bibitem{rfc2328} Moy, J.: OSPF Version 2. RFC 2328 (1998)
+\end{thebibliography}
 
 \end{document}

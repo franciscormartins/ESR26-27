@@ -1,5 +1,6 @@
 # Atalhos para o ottctl e o painel. `make help` lista os alvos.
 # Variáveis: CEN=cenario4  PORT=8080  BACKEND=local|core  SESSION=N (sessão do CORE)  ARGS="..."
+#            TURNO=PL3 GRUPO=G3 (nomes dos ficheiros da entrega)
 CEN     ?= cenario4
 PORT    ?= 8080
 BACKEND ?= local
@@ -7,8 +8,10 @@ SESSION ?=
 PY      ?= python3
 CTL     := ./bin/ottctl
 SESS    := $(if $(SESSION),--session $(SESSION),)
+TURNO   ?= PLx
+GRUPO   ?= Gy
 
-.PHONY: help dashboard dashboard-core up up-core down status events test test-core test-md unit list clean
+.PHONY: help dashboard dashboard-core up up-core down status events test test-core test-md unit list clean relatorio entrega caminhos medicoes
 
 help:
 	@echo "make dashboard        painel web em http://127.0.0.1:$(PORT), ligado à sessão do CORE já iniciada (SESSION=N opcional)"
@@ -18,6 +21,10 @@ help:
 	@echo "make test-md          testes de CEN com tabela em Markdown para o relatório"
 	@echo "make unit             testes unitários (python unittest)"
 	@echo "make list             cenários com plano"
+	@echo "make caminhos CEN=..  caminho IP previsto de cada ligação overlay (e empates de custo igual)"
+	@echo "make medicoes         medições de streaming em localhost (atraso por salto, jitter, fragmentação)"
+	@echo "make relatorio        compila docs/relatorio/main.pdf (LNCS)"
+	@echo "make entrega          testes + relatório + entrega/ESR-TP2-<TURNO>-<GRUPO>-{Codigo.zip,Rel.pdf}"
 
 dashboard dashboard-core:
 	$(CTL) dashboard $(CEN) --backend core $(SESS) --port $(PORT) $(ARGS)
@@ -52,5 +59,18 @@ unit:
 list:
 	$(CTL) list
 
+caminhos:
+	$(PY) topologies/caminhos_ip.py $(CEN)
+
+medicoes:
+	PYTHONPATH=src $(PY) tests/medicoes_streaming.py
+
+relatorio:
+	$(MAKE) -C docs/relatorio
+
+entrega: unit relatorio
+	$(PY) tools/empacotar_entrega.py --turno $(TURNO) --grupo $(GRUPO)
+
 clean:
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+	$(MAKE) -C docs/relatorio clean

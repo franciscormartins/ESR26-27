@@ -369,6 +369,14 @@ O3–O5 = r3>r6>r9; no r9, `eth2` liga ao r6) e via O7 (O5–O7 = r9>r7>r5; no r
 ao r7). Os ensaios 6 e 8 usam estes dois caminhos (`netem` no r9 na interface do caminho
 ativo). Nós do CORE livres para um segundo servidor: C1, C3, C5 e C9.
 
+**Alteração de 2026-12-06 (D42, `docs/ESTADO.md`).** Para a escolha do O5 não depender da ordem de arranque, o
+cenário 3 passou a ter a ligação r6–r9 com 10 ms de atraso de base, custo OSPF 20 em r6–r7, r7–r10 e r8–r10, e o O5 e o O6
+nos IPs 10.0.2.1 e 10.0.3.1. O O5 recebe agora **sempre do O7** e o O3 fica como alternativa; portanto, nos ensaios 6 e 8
+descritos a seguir (e nos resultados registados abaixo, que são anteriores), as funções do O3 e do O7 invertem-se: no
+ensaio 6 mata-se o O7 e o O5 repara via O3; no ensaio 8 o `netem` vai para a `eth1` do r9 (o caminho do O7) e o O5 passa
+para o O3. Não aplicar `tc` à ligação r6–r9 (um `tc qdisc replace` ou `del` apaga o atraso de base). Estes ensaios
+**ainda não foram repetidos no CORE** com a topologia nova.
+
 Ensaios no CORE necessários para dar a etapa como validada (comandos de cada nó e ação de
 cada ensaio em `docs/testes-core.md`, local e fora do repositório):
 

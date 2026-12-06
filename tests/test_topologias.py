@@ -3,12 +3,15 @@ import collections
 import ipaddress
 import json
 import os
+import sys
 import unittest
 import xml.etree.ElementTree as ET  # só lê ficheiros do próprio repositório
 
 from ott.bootstrapper import BootstrapService
 
 TOPO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "topologies")
+sys.path.insert(0, TOPO)
+import caminhos_ip  # noqa: E402  (programa em topologies/, não é um pacote)
 SCENARIOS = [1, 2, 3, 4, 5]
 
 
@@ -274,3 +277,45 @@ class Scenario5Test(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IpPathsTest(unittest.TestCase):
+    """Cada ligação overlay tem um único caminho IP (D42): sem empates de OSPF, a árvore não depende da sorte."""
+
+    def test_scenarios_with_routers_have_no_equal_cost_ties_except_the_web(self):
+        # o cenário 4 (teia) tem empates de propósito (docs/CENARIO4.md); os outros não podem ter
+        for n in (3, 5):
+            c = caminhos_ip.abrir(os.path.join(TOPO, f"cenario{n}"))
+            self.assertEqual(caminhos_ip.empates(c), [], f"cenário {n}")
+
+    def test_scenario4_keeps_its_ties(self):
+        c = caminhos_ip.abrir(os.path.join(TOPO, "cenario4"))
+        self.assertTrue(caminhos_ip.empates(c))
+
+    def test_scenario3_ospf_costs_match_the_costs_file(self):
+        """O ficheiro .custos.json e o frr.conf do XML dizem o mesmo (senão o aplicar_frr.py desfaz a correção)."""
+        with open(os.path.join(TOPO, "cenario3.custos.json")) as f:
+            pedidos = {k: v for k, v in json.load(f).items() if not k.startswith("_")}
+        c = caminhos_ip.abrir(os.path.join(TOPO, "cenario3"))
+        for ligacao, custo in pedidos.items():
+            a, b = ligacao.split("-")
+            rede = c.ligacoes[frozenset((a, b))][1]
+            self.assertEqual(c.custo_da_interface(a, rede), custo, ligacao)
+            self.assertEqual(c.custo_da_interface(b, rede), custo, ligacao)
+        com_custo = sum(len(v) for v in c.custos.values())
+        self.assertEqual(com_custo, 2 * len(pedidos))      # nenhuma interface com custo que não esteja no ficheiro
+
+    def test_scenario3_o3_o5_is_the_slow_overlay_link(self):
+        """O3-O5 leva 10 ms de base (r6-r9) e é a única ligação overlay com atraso: O5 prefere sempre o O7."""
+        c = caminhos_ip.abrir(os.path.join(TOPO, "cenario3"))
+        for a, b in c.ligacoes_overlay():
+            for s, d in ((a, b), (b, a)):
+                (caminho, atraso), = c.caminhos(s, d)
+                self.assertEqual(atraso, 10.0 if {s, d} == {"O3", "O5"} else 0.0, f"{s}>{d} {caminho}")
+        (caminho, _), = c.caminhos("O3", "O5")
+        self.assertEqual(caminho, ["r3", "r6", "r9"])          # o caminho do texto do enunciado (n9 n5 n2)
+
+    def test_scenario3_o5_and_o6_do_not_share_a_subnet(self):
+        cfg = load(3)[1]["nodes"]
+        rede = lambda o: ipaddress.ip_interface(f"{cfg[o]['host']}/24").network
+        self.assertNotEqual(rede("O5"), rede("O6"))

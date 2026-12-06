@@ -238,7 +238,7 @@
     <link node1="2" node2="4">
       <iface1 id="3" name="eth3" mac="00:00:00:aa:00:1e" ip4="10.0.15.1" ip4_mask="24" ip6="2001:0:0:f::1" ip6_mask="64"/>
       <iface2 id="2" name="eth2" mac="00:00:00:aa:00:1f" ip4="10.0.15.2" ip4_mask="24" ip6="2001:0:0:f::2" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+      <options delay="10000" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
     </link>
     <link node1="4" node2="14">
       <iface1 id="3" name="eth3" mac="00:00:00:aa:00:20" ip4="10.0.16.1" ip4_mask="24" ip6="2001:0:0:10::1" ip6_mask="64"/>
@@ -432,6 +432,7 @@ ip link set dev ${iface.name} up
 ]]></template>
         <template name="/usr/local/etc/frr/frr.conf"><![CDATA[
 interface eth0
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
@@ -587,6 +588,7 @@ ip link set dev ${iface.name} up
 ]]></template>
         <template name="/usr/local/etc/frr/frr.conf"><![CDATA[
 interface eth0
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
@@ -605,6 +607,7 @@ interface eth2
     ip ospf retransmit-interval 5
 !
 interface eth3
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
@@ -889,12 +892,14 @@ interface eth0
     ip ospf retransmit-interval 5
 !
 interface eth1
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
     ip ospf retransmit-interval 5
 !
 interface eth2
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
@@ -1031,6 +1036,7 @@ ip link set dev ${iface.name} up
 ]]></template>
         <template name="/usr/local/etc/frr/frr.conf"><![CDATA[
 interface eth0
+    ip ospf cost 20
     ip ospf network point-to-point
     ip ospf hello-interval 2
     ip ospf dead-interval 6
