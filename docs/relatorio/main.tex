@@ -505,7 +505,7 @@ diferentes (r9 para o r7 e r10 para o r8), e acrescentámos 10~ms de atraso de b
 ligação O3--O5 usa. Escrevemos o programa \texttt{caminhos\_ip.py}, que lê o XML, calcula os caminhos de menor
 custo entre os IPs de cada par de vizinhos do overlay e avisa quando há empate. O cenário~3 antes da
 alteração tinha três sentidos com empate e agora tem zero, como o cenário~5; o teste automático
-garante que não volta a ter. Deixámos os empates do cenário~4 (a teia), onde existem de propósito. A repetição dos ensaios do CORE com esta topologia é o que falta fazer.
+garante que não volta a ter. Deixámos os empates do cenário~4 (a teia), onde existem de propósito. No CORE, com esta topologia, a árvore do \texttt{filme\_a} ao arranque é a da Figura~\ref{fig:cen3}, e os clientes recebem vídeo 2,9~s depois do arranque (média de cinco; 2,8 a 3,6~s).
 
 %=====================================================================
 \section{Conclusões e trabalho futuro}
@@ -528,8 +528,9 @@ estático. Não há autenticação, e o identificador do nó que vai no datagram
 Com mais tempo, faríamos quatro coisas. Fragmentar as imagens em pacotes que caibam num MTU. Medir perdas
 e \emph{jitter} com sondas UDP próprias e juntá-las à métrica, já que o TCP esconde as perdas e só as
 mostra como RTT maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os
-pôr no ficheiro de topologia. O \texttt{ROUTE\_TEST} está validado com nós reais em localhost, mas ainda não
-foi ensaiado no CORE.
+pôr no ficheiro de topologia. O \texttt{ROUTE\_TEST} foi ensaiado no CORE no cenário~3 (cinco repetições): todos os clientes recebem
+um caminho igual ao da árvore em 0,5~s e, quando cai um nó desse caminho, o do O9 muda em 1,8~s (por
+exemplo de \texttt{O1>O2>O7>O6>O9} para \texttt{O1>O2>O3>O5>O6>O9} quando cai o O7).
 
 \begin{thebibliography}{8}
 \bibitem{kurose} Kurose, J., Ross, K.: Computer Networking: A Top-Down Approach, 9.ª ed. Pearson (2025)
