@@ -467,6 +467,13 @@ fragmentos é $1-(1-p)^k$. Com os tamanhos reais, 1\,\% de perdas dá 6\,\% de i
 perdas dá 48\,\%, valor próximo dos 44\,\% que medimos no CORE com \texttt{netem loss 10\%}. Uma melhoria
 óbvia é fragmentar a imagem em pacotes RTP pequenos, como faz o RFC~2435, mas não a fizemos.
 
+No cenário~1 isolámos uma ligação: \texttt{netem} na interface do O2 virada para o C2, com o C1 como
+controlo. Com 10\,\% de perdas, um vídeo de imagens mais pequenas (3 a 4~KiB, três fragmentos) perdeu 25 a
+29\,\% das imagens, a mesma conta com $k=3$. Um atraso de $20 \pm 15$~ms subiu o \emph{jitter} do C2 de 0,1
+para 10 a 12~ms (o C1 ficou em 0,1~ms) e trocou a ordem de algumas imagens, que o cliente descarta. Um
+atraso fixo de 100~ms deixou o \emph{jitter} em 0,07~ms e não fez perder nenhuma imagem: o que estraga o
+vídeo é a variação e a perda, não o atraso constante.
+
 \subsection{Problemas que os ensaios mostraram}
 
 Quase todos os defeitos só apareceram no CORE ou com nós reais, e vale a pena enumerá-los porque
