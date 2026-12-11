@@ -34,7 +34,6 @@ import signal
 import socket
 import sys
 import threading
-import time
 
 from .bootstrapper import BootstrapService
 from .forwarding import OverlayForwarder

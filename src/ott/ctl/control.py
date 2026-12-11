@@ -106,8 +106,17 @@ class Orchestrator:
             if verbose is not None:
                 self.verbose = verbose
             self.backend.prepare(self.rundir)
+            for node_id in only or ():
+                self._spec(node_id)   # um nome errado em --only é um erro, não "nada para lançar"
             chosen = [n for n in self.plan.nodes.values()
                       if (only is None or n.id in only) and (spare or only is not None or not n.spare)]
+            if isinstance(self.backend, LocalBackend):   # os pids de nós lançados por outro processo ``ottctl``
+                saved = self.load().get("pids", {})
+                self.backend.adopt({k: v for k, v in saved.items() if k not in self.backend.pids})
+                running = [n.id for n in chosen if self.backend.running(n)]
+                if running:   # antes de apagar logs e estado: senão perdiam-se os pids dos que estão vivos
+                    raise BackendError(f"já a correr: {', '.join(running)} "
+                                       f"(usa primeiro: ottctl down {self.plan.name})")
             for spec in chosen:   # começa de limpo: estado e logs antigos enganariam
                 self.flags.pop(spec.id, None)
                 for path in (self.status_path(spec.id), self.log_path(spec.id)):

@@ -205,7 +205,3 @@ class SubscriptionManager:
             pending = {(s.current or ANY, s.flow) for s in self.subs if not s.active}
             active = {(s.current, s.flow) for s in self.subs if s.active}
         return pending, active
-
-    def is_active(self, server, flow):
-        with self._lock:
-            return any(s.active and s.current == server and s.flow == flow for s in self.subs)

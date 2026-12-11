@@ -315,18 +315,6 @@ class OverlayNode:
         except OSError:
             return None
 
-    def neighbor_for_address(self, host):
-        """ID do vizinho cuja ligação usa ``host`` como endereço remoto."""
-        with self._lock:
-            neighbors = list(self.neighbors.items())
-        for node_id, nb in neighbors:
-            try:
-                if nb.sock.getpeername()[0] == host:
-                    return node_id
-            except OSError:
-                continue
-        return None
-
     # -- ligações ------------------------------------------------------
 
     def _accept_loop(self):
@@ -412,6 +400,7 @@ class OverlayNode:
         except OSError:
             pass
         nb = Neighbor(peer_id, sock, initiator)
+        restarted = False
         with self._lock:
             old = self.neighbors.get(peer_id)
             if old is not None:
@@ -419,6 +408,8 @@ class OverlayNode:
                 if not same_side and old.initiator < nb.initiator:
                     self._close_duplicate(sock)
                     return
+                # o mesmo lado a ligar outra vez: o outro nó reiniciou sem termos visto a queda
+                restarted = same_side
                 self._close_duplicate(old.sock)  # antiga obsoleta ou menos prioritária
             self.neighbors[peer_id] = nb
             self._lost.discard(peer_id)
@@ -428,7 +419,9 @@ class OverlayNode:
         sock.settimeout(None)
         log.info("HELLO: vizinho %s ligado (%s)", peer_id,
                  "iniciada por nós" if initiator == self.id else "recebida")
-        if old is None and not resumed:  # senão o vizinho já estava up (duplicada trocada)
+        if restarted:  # o que se tinha pedido ao nó antigo perdeu-se: refazer como numa queda
+            self._fire(self._down_cbs, peer_id)
+        if restarted or (old is None and not resumed):  # senão já estava up (duplicada trocada)
             self._fire(self._up_cbs, peer_id)
         self._read_loop(nb)
 
@@ -459,7 +452,7 @@ class OverlayNode:
                 self._dispatch(nb, msg)
         except proto.ProtocolError as e:
             log.warning("mensagem inválida de %s (%s): ligação fechada", nb.id, e)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, OverflowError):
             pass
         self._drop(nb, duplicate)
 

@@ -287,6 +287,15 @@ class LocalScenarioTest(unittest.TestCase):
         self.assertEqual(state["flows"], ["S:filme_a"])
         self.assertEqual(self.orch.state()["nodes"]["S"]["status"]["bootstrapper"], ["A", "C"])
 
+        # um segundo `up` noutro processo é recusado e não perde os pids dos nós vivos
+        other = Orchestrator(self.orch.plan, LocalBackend(self.orch.plan, self.orch.backend.port,
+                                                          self.orch.backend.data_port), self.orch.rundir)
+        pids = other.load()["pids"]
+        for only in (None, {"A"}, {"NAOEXISTE"}):
+            with self.assertRaises(BackendError):
+                other.up(only=only, settle=0)
+        self.assertEqual(other.load()["pids"], pids)
+
         self.orch.kill(["A"])
         state = self.wait(lambda s: any(e["kind"] == "fluxo_parou" for e in s["events"]))
         self.assertEqual(state["nodes"]["A"]["health"], "dead")

@@ -304,6 +304,15 @@ class DuplicateCloseTest(unittest.TestCase):
         time.sleep(0.3)
         self.assertEqual(self.events, [("up", "A")])
 
+    def test_same_side_reconnect_is_down_then_up(self):
+        """O vizinho reiniciou e voltou a ligar antes de a queda ser detetada."""
+        self.adopt("A")
+        self.assertTrue(wait_for(lambda: self.node.neighbor_ids() == ["A"]))
+        self.adopt("A")
+        self.assertTrue(wait_for(lambda: len(self.events) == 3))
+        self.assertEqual(self.events, [("up", "A"), ("down", "A"), ("up", "A")])
+        self.assertEqual(self.node.neighbor_ids(), ["A"])
+
     def test_no_winner_becomes_down_after_grace(self):
         with mock.patch.object(node_mod, "DUPLICATE_GRACE", 0.4):
             loser = self.adopt("B")

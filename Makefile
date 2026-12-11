@@ -73,4 +73,4 @@ entrega: unit relatorio
 
 clean:
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +
-	$(MAKE) -C docs/relatorio clean
+	test ! -d docs/relatorio || $(MAKE) -C docs/relatorio clean

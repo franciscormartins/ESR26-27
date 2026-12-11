@@ -142,10 +142,10 @@ quando a procura passa de zero para um. Os pedidos seguintes que chegam a um nó
 ficam nesse nó. O servidor não reencaminha o pedido.
 
 ```
-C4 (O10) --ACTIVATE--> O5 --ACTIVATE--> O3 --ACTIVATE--> O2 --ACTIVATE--> O1
-C5 (O11) --ACTIVATE--> O5          (O5 já tem procura: não envia nada)
-C4 sai   --DEACTIVATE-> O5         (ainda há O11: não envia nada)
-C5 sai   --DEACTIVATE-> O5 --DEACTIVATE--> O3 --> O2 --> O1   (procura chegou a zero)
+C1 (nó A) --ACTIVATE--> X --ACTIVATE--> Y --ACTIVATE--> S
+C2 (nó B) --ACTIVATE--> X          (X já tem procura: não envia nada)
+C1 sai    --DEACTIVATE-> X         (ainda há B: não envia nada)
+C2 sai    --DEACTIVATE-> X --DEACTIVATE--> Y --DEACTIVATE--> S   (procura chegou a zero)
 ```
 
 Ao terminar, o cliente chama `RoutingTable.deactivate(...)`. Cada nó retira o vizinho dos
@@ -462,4 +462,4 @@ ramos que lhe pedem o fluxo.
 Os validadores de `src/ott/protocol.py` aplicam estes campos tanto no envio como na receção.
 Os testes de esquema estão em `tests/test_protocol.py`. O tratamento das mensagens está em
 `src/ott/routing.py`; a integração de dados e os ensaios pendentes estão descritos em
-`docs/ETAPA2.md`.
+no relatório.

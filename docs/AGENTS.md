@@ -43,7 +43,7 @@ precisam de ser revistas.
 - Os nós overlay e o bootstrapper estão em `src/ott/`.
 - `src/ott/routing.py` contém a tabela de rotas, os anúncios, as subscrições
   agregadas por ramo, o `WITHDRAW` e o tempo de vida. A tabela é indexada por
-  `(servidor, fluxo)`; o plano da Etapa 2 está em `docs/ETAPA2.md`.
+  `(servidor, fluxo)`.
 - `flow` identifica o conteúdo ou stream multimédia transmitido.
 - A Etapa 2 segue a Estratégia 1 do enunciado: anúncios do servidor propagados
   pelo overlay e ativação da rota por pedido do cliente.
@@ -108,7 +108,7 @@ de texto ou de documentação dispensam os passos 2 e 4.
    os que não foram executados, com a razão. Diz se a validação foi só local
    (`unittest`, localhost) ou também ensaiada no CORE; os testes locais não
    substituem o ensaio no CORE. Não declares uma etapa concluída sem a
-   validação exigida em `docs/ESTADO.md`/`docs/ETAPA2.md`.
+   validação exigida em `docs/ESTADO.md`.
 
 ## Testes
 
@@ -125,8 +125,7 @@ de texto ou de documentação dispensam os passos 2 e 4.
   razão e substitui a cobertura equivalente.
 - **Correção de defeito:** acrescenta primeiro um teste de regressão que falha
   sem a correção, salvo se a falha só for reproduzível no CORE; nesse caso,
-  regista um procedimento reproduzível em `docs/ESTADO.md` ou
-  `docs/ETAPA2.md`.
+  regista um procedimento reproduzível em `docs/ESTADO.md`.
 - **Alteração entre camadas:** além do teste unitário, cria ou atualiza um
   teste de integração com `OverlayNode` real quando a mudança afetar mensagens,
   callbacks de vizinhos, subscrições, UDP/RPF ou a CLI.

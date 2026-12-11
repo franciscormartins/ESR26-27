@@ -1,6 +1,6 @@
 """Servidor de streaming: lê um vídeo MJPEG e emite pacotes numerados.
 
-Baseado em ``progex/Servidor.py`` (exemplo do livro), com estas diferenças:
+Baseado em ``Servidor.py`` (código de apoio do livro), com estas diferenças:
   * cada pacote leva (origem, fluxo) para o overlay o poder encaminhar;
   * o vídeo repete em ciclo (por omissão), em vez de o servidor ficar preso
     no fim do ficheiro como no exemplo;

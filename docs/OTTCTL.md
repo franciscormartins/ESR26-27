@@ -77,8 +77,7 @@ Cada teste prepara a situação, provoca a falha, espera pela reação e **mede*
 perdas). Os de `G` (G1–G9) servem qualquer cenário: arranque, queda de um nó, **de cada servidor**, nó congelado, cliente que sai e volta, **ROUTE_TEST**
 (o caminho é o da árvore e muda quando um nó cai), nó suplente, **réplica com failover**, **subscrições que mudam**. Os de `N` (N1–N4) são de rede e só
 correm no CORE, no caminho ativo de um cliente (atraso, corte de uma ligação, router de passagem desligado, perdas). Os de `A` (falhas de servidores),
-`C` (arranque, suplentes, bootstrapper) e `B` (rede em ligações concretas, só no CORE) são do cenário 4. Os testes `B` põem e retiram o `netem` por si. Resultados medidos em local e no CORE estão em
-`docs/ESTADO.md`. Duas observações que saíram daqui:
+`C` (arranque, suplentes, bootstrapper) e `B` (rede em ligações concretas, só no CORE) são do cenário 4. Os testes `B` põem e retiram o `netem` por si. Os resultados medidos estão no relatório. Duas observações que saíram daqui:
 
 - **B3**: com 10 % de perdas de pacotes perdem-se ≈ 44 % das imagens, porque cada imagem JPEG (≈ 8 KiB) vai num só datagrama UDP que
   o IP parte em ≈ 6 fragmentos e basta perder um (esperado 1 − 0,9⁶ ≈ 47 %).

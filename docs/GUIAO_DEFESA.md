@@ -263,7 +263,7 @@ com o O4 no cenário 3.
 
 A tabela de rotas é indexada por **(servidor, fluxo)**. Dois servidores com fluxos diferentes são entradas
 diferentes, sem interferirem: cada um tem os seus anúncios, as suas épocas e as suas árvores. O cenário 5 é o que
-cumpre o requisito (S1 publica `filme_a` e `filme_b`; S2 publica `filme_c` e `filme_d`) e foi ensaiado no CORE.
+cumpre o requisito (S1 publica `filme_a`, `filme_b` e `filme_c`; S2 publica `filme_c` e `filme_d`) e foi ensaiado no CORE.
 
 O mesmo fluxo em dois servidores (réplica) é um caso à parte. Com `--subscribe filme_c` (sem nome de servidor), o
 cliente escolhe o de menor latência acumulada e passa para o outro se esse deixar de ter caminho. Só escolhe depois
@@ -302,9 +302,9 @@ Depois: nenhum. O teste `IpPathsTest` garante que o cenário 3 e o 5 não voltam
 ficheiro `.custos.json` e que a O3–O5 é a única ligação overlay com atraso de base (e que o caminho dela é
 r3>r6>r9, o que o enunciado descreve como n9 → n5 → n2).
 
-**O que ainda não foi feito:** repetir no CORE os ensaios do cenário 3 com esta topologia (a árvore inicial do O5
-passou do O3 para o O7, por isso os ensaios 6 e 8 invertem: matar o O7 faz o O5 reparar para o O3; o `netem` do
-ensaio 8 vai para o r9 `eth1`, o caminho do O7; não aplicar `tc` à ligação r6–r9, que já leva os 10 ms).
+**No CORE** (2026-12-07), com esta topologia, a árvore do arranque e o `ROUTE_TEST` foram confirmados. Falta repetir os
+ensaios 6 e 8: como o O5 passou do O3 para o O7, invertem (matar o O7 faz o O5 reparar para o O3; o `netem` do ensaio 8
+vai para o r9 `eth1`; não aplicar `tc` à ligação r6–r9, que já leva os 10 ms).
 
 **O que dizer se perguntarem se a árvore é determinística.** Nos cenários 3 e 5 desenhámos os custos para que
 a escolha seja clara e não dependa da ordem. Em geral, não: com caminhos quase iguais fica o que chegou primeiro, e
@@ -374,7 +374,7 @@ substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 em ≈ 2,5 s. RTT no
 0,7 ms por salto, jitter abaixo de 0,25 ms. Cada imagem (8,3 KiB em média) são seis fragmentos IP, por isso com
 10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 44 %).
 
-**Testes:** 285 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
+**Testes:** 286 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
 localhost.
 
 ---
@@ -399,7 +399,7 @@ Confirmar com `ping` de um cliente ao servidor.
 6. *Atraso.* Clicar numa ligação do caminho, **+50 ms**: ver o RTT subir e o caminho trocar uma só vez.
 7. *Separador Clientes:* mudar o filme de um cliente e ver o ramo novo subir.
 
-**Se o painel falhar**, à mão (um terminal por nó, comandos em `docs/CENARIO5.md` e `docs/testes-core.md`):
+**Se o painel falhar**, à mão (um terminal por nó, comandos em `docs/CENARIO5.md`):
 `./bin/ott --serve topologies/cenario5.json -i S1 --publish-flow filme_a --live`, e nos outros
 `./bin/ott -i O1 -b <IP do S1> --live`. Para matar: `Ctrl-C` no nó; para atrasar: `tc qdisc add dev eth0 root netem delay 50ms` no router.
 
@@ -453,7 +453,7 @@ uma árvore de distribuição entre aplicações e replica o vídeo. Usamos o OS
 Não faz parte do enunciado.
 
 **O que ficou por fazer?** Fragmentar as imagens, perdas e jitter na métrica, deteção mais rápida de ligações cortadas,
-nós novos sem os pôr no ficheiro, autenticação, e ensaiar o `ROUTE_TEST` e a topologia nova do cenário 3 no CORE.
+nós novos sem os pôr no ficheiro, autenticação.
 
 ---
 
@@ -461,7 +461,8 @@ nós novos sem os pôr no ficheiro, autenticação, e ensaiar o `ROUTE_TEST` e a
 
 - [ ] `PYTHONPATH=src python3 -m unittest discover -s tests -t .` passa.
 - [ ] CORE com o cenário escolhido em *Start*, 30 s de espera, `ping` do cliente ao servidor.
-- [ ] `ROUTE_TEST` ensaiado no CORE (`--route-test 5` num servidor): cada cliente regista `S1>...>Cn`.
-- [ ] Cenário 3 com a topologia nova: árvore igual à da Figura 2 do relatório; ensaios 6 e 8 invertidos repetidos.
-- [ ] Relatório compilado (`make -C docs/relatorio`), nomes e números dos elementos preenchidos, 12 páginas ou menos.
+- [x] `ROUTE_TEST` ensaiado no CORE (`--route-test 5` num servidor): cada cliente regista `S1>...>Cn`.
+- [x] Cenário 3 com a topologia nova: árvore confirmada no CORE.
+- [ ] Ensaios 6 e 8 invertidos repetidos.
+- [ ] Relatório compilado (`make -C docs/relatorio`), 12 páginas ou menos.
 - [ ] `make entrega` gera `entrega/ESR-TP2-PLx-Gy-Codigo.zip` (editar PL e G no `Makefile` ou passar `TURNO=PL3 GRUPO=G3`).

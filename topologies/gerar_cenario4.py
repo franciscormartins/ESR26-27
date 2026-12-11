@@ -171,7 +171,7 @@ def overlay_json(ifaces):
     }
 
 
-# o que corre em cada nó: servidores (2 fluxos cada, filme_b é uma réplica), clientes e suplente (ver docs/CENARIO4.md)
+# o que corre em cada nó: servidores (2 fluxos cada, filme_b é uma réplica), clientes e suplente
 PLAN = {
     "S1": {"serve": True, "publish": ["filme_a", "filme_b"]},
     "S2": {"serve": True, "publish": ["filme_c", "filme_b"]},

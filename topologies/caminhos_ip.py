@@ -53,7 +53,8 @@ class Cenario:
             a, b = sorted(par)
             self.vizinhos[a][b] = self.custo_da_interface(a, rede)
             self.vizinhos[b][a] = self.custo_da_interface(b, rede)
-        self.overlay = json.load(open(json_path))["nodes"]
+        with open(json_path) as f:
+            self.overlay = json.load(f)["nodes"]
         self.dist = {r: self._dijkstra(r) for r in self.routers}
 
     # -- leitura do XML ---------------------------------------------------------------------

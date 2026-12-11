@@ -1,6 +1,6 @@
 """Cliente de streaming: recebe os pacotes de um fluxo e mostra o vídeo.
 
-Baseado em ``progex/ClienteGUI.py`` (exemplo do livro), com estas diferenças:
+Baseado em ``ClienteGUI.py`` (código de apoio do livro), com estas diferenças:
   * nunca desiste por falta de pacotes: o timeout do socket serve só para
     poder parar a thread; o exemplo fechava o socket ao fim de 0,5 s sem dados
     (e por isso tinha de arrancar depois do servidor);

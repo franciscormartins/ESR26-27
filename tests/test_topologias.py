@@ -283,7 +283,7 @@ class IpPathsTest(unittest.TestCase):
     """Cada ligação overlay tem um único caminho IP (D42): sem empates de OSPF, a árvore não depende da sorte."""
 
     def test_scenarios_with_routers_have_no_equal_cost_ties_except_the_web(self):
-        # o cenário 4 (teia) tem empates de propósito (docs/CENARIO4.md); os outros não podem ter
+        # o cenário 4 (teia) tem empates de propósito; os outros não podem ter
         for n in (3, 5):
             c = caminhos_ip.abrir(os.path.join(TOPO, f"cenario{n}"))
             self.assertEqual(caminhos_ip.empates(c), [], f"cenário {n}")

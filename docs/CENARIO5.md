@@ -5,7 +5,7 @@
 > o servidor mais perto e passa para o outro se esse deixar de ter caminho. Ficheiros: `topologies/cenario5.xml` (CORE), `topologies/cenario5.json` (overlay), `topologies/cenario5.plano.json`
 > (o que corre em cada nó, para o `ottctl`) e `topologies/gerar_cenario5.py` (gera os três; para mudar a topologia edita as
 > tabelas do programa e volta a corrê-lo). Coerência testada em `tests/test_topologias.py` (`Scenario5Test`). **Ensaiado no
-> CORE em 2026-11-18** (logs `ott-logs/cenario5/2026-11-18-2`): os 9 ensaios passaram; resultados em `docs/ETAPA2.md`.
+> CORE em 2026-11-18** (logs `ott-logs/cenario5/2026-11-18-2`): os 9 ensaios passaram; resultados no relatório.
 
 ## 1. Topologia
 

@@ -18,7 +18,7 @@
 \renewcommand{\textfraction}{0.08}
 \renewcommand{\floatpagefraction}{0.8}
 \newcommand{\ott}{\texttt{ott}}
-\newcommand{\ntestes}{285}
+\newcommand{\ntestes}{286}
 
 \pdfpagewidth=210mm
 \pdfpageheight=297mm
@@ -143,7 +143,8 @@ servidores, de que falamos na Secção~\ref{sec:proto}.
 
 Os três cenários do enunciado estão em \texttt{topologies/} (XML do CORE, overlay em JSON e um
 \emph{plano} que diz o que corre em cada nó). O cenário~1 tem quatro nós; o cenário~2, cinco nós
-com dois intermédios ligados em triângulo; o cenário~3 é a Figura~1 do enunciado, com onze nós overlay
+com dois intermédios ligados em triângulo (o enunciado desenha três;
+ficámos com dois, e as topologias maiores são exercitadas nos cenários~3 e~5); o cenário~3 é a Figura~1 do enunciado, com onze nós overlay
 sobre dez routers FRR com OSPF. A Figura~\ref{fig:cen3} mostra o overlay do cenário~3 e a árvore que o
 \texttt{filme\_a} forma com quatro clientes ativos. Para o requisito de dois servidores com dois fluxos
 distintos acrescentámos o cenário~5, um anel de quatro nós com dois servidores em lados opostos e dois nós
@@ -324,11 +325,11 @@ fez a ligação TCP, e o nó descartava todo o vídeo recebido depois de uma rep
 
 Com \texttt{--route-test S}, o servidor gera de $S$ em $S$ segundos um \texttt{ROUTE\_TEST} por fluxo. A
 mensagem segue a mesma árvore do vídeo; cada nó junta o seu identificador a \texttt{path}, regista uma
-linha de \emph{log} e reenvia a cópia aos destinos ativos. O cliente fica com o caminho completo
-(\texttt{S1>O2>O7>O8}), que se compara com a árvore da tabela. Não mede atraso, porque os relógios dos
+linha de \emph{log} e reenvia a cópia aos destinos ativos. O cliente fica com o caminho completo, por exemplo
+\texttt{O1>O2>O7>O6>O9}, que se compara com a árvore da tabela. Não mede atraso, porque os relógios dos
 nós não estão sincronizados.
 
-O mesmo fluxo pode existir em dois servidores (uma réplica). Com \texttt{--subscribe} e só o nome do fluxo,
+O mesmo fluxo pode existir em dois servidores (uma réplica). Se o \texttt{--subscribe} só indicar o fluxo,
 o cliente escolhe localmente o servidor de menor latência acumulada entre os que têm caminho, e passa
 para outro assim que o seu deixa de ter caminho. Com os dois alcançáveis, só troca se a diferença
 exceder a histerese e passarem pelo menos 5~s desde a última troca. Fica tudo no cliente e não há
@@ -339,10 +340,12 @@ mensagens novas.
 \label{sec:impl}
 
 O código está em Python 3 e usa apenas a biblioteca standard, o que permite correr em qualquer nó do CORE
-sem instalar nada. Um nó tem uma \emph{thread} a aceitar ligações, uma de leitura por vizinho e uma de
+sem instalar nada. A única exceção é a janela de vídeo (\texttt{--gui}), que precisa do Pillow
+(\texttt{python3-pil.imagetk}). Um nó tem uma \emph{thread} a aceitar ligações, uma de leitura por vizinho e uma de
 manutenção (ligar a vizinhos em falta, \texttt{PING}, \emph{timeouts} e substitutos); a tabela de rotas
 tem mais duas (anúncios periódicos e expiração), o plano de dados uma para o socket UDP e cada fonte de
-vídeo uma para o seu ritmo. Todos os eventos de vizinho e os \emph{handlers} correm nas \emph{threads}
+vídeo uma para o seu ritmo; há ainda \emph{threads} para os eventos de rotas, as subscrições e o
+\texttt{ROUTE\_TEST}. Todos os eventos de vizinho e os \emph{handlers} correm nas \emph{threads}
 do nó, por isso são curtos e uma exceção num \emph{handler} é registada sem fechar a ligação.
 
 Um defeito que só se viu no CORE merece menção por ser fácil de repetir: a tabela decidia os envios sob um
@@ -366,7 +369,7 @@ estado que cada nó escreve (\texttt{--status-file}).
 \section{Testes e resultados}
 \label{sec:testes}
 
-Há \ntestes{} testes automáticos (\texttt{python3 -m unittest discover}), com nós reais em localhost para
+Há \ntestes{} testes automáticos (\texttt{make unit}), com nós reais em localhost para
 as interações entre módulos, e ensaios no CORE 9.2.1 (routers FRR com OSPF, hello de 2~s e dead de 6~s)
 para as falhas e os atrasos. Nos ensaios do CORE, cada ação foi registada com a hora e os tempos saem da
 diferença para as horas dos \emph{logs} de cada nó.

@@ -1,5 +1,5 @@
 {
-  "_comentario": "Custos OSPF (por omissão 10) para que cada ligação overlay tenha um único caminho IP; ver docs/ESTADO.md D42 e topologies/caminhos_ip.py",
+  "_comentario": "Custos OSPF (por omissão 10) para que cada ligação overlay tenha um único caminho IP; ver o relatório, secção de testes e topologies/caminhos_ip.py",
   "r6-r7": 20,
   "r7-r10": 20,
   "r8-r10": 20

@@ -8,8 +8,8 @@ Uso:   python3 tools/empacotar_entrega.py --turno PL3 --grupo G3
        make entrega TURNO=PL3 GRUPO=G3          (corre os testes e compila o relatório primeiro)
 
 O que fica de fora do .zip: a pasta .git, caches do Python, os registos de ensaios (`ott-logs/`), a pasta
-`entrega/`, notas de trabalho que não fazem parte do que se entrega (ver SO_LOCAL) e os ficheiros que o
-LaTeX gera. O zip tem uma pasta de topo com o nome do ficheiro, para não se espalhar ao descompactar.
+`entrega/`, o relatório (docs/relatorio/), as notas de trabalho e o que só serve para empacotar (ver
+SO_LOCAL). O zip tem uma pasta de topo com o nome do ficheiro, para não se espalhar ao descompactar.
 """
 import argparse
 import os
@@ -21,13 +21,18 @@ import zipfile
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Pastas que nunca entram, onde quer que estejam.
-PASTAS_FORA = {".git", "__pycache__", "entrega", "ott-logs", ".venv", ".idea", ".vscode"}
+PASTAS_FORA = {".git", "__pycache__", "entrega", "ott-logs", ".venv", ".idea", ".vscode", ".claude"}
+# O relatório (fontes incluídas) é entregue à parte, em PDF.
+PASTAS_FORA_CAMINHO = {"docs/relatorio"}
 # Ficheiros (caminhos a partir da raiz) que são só nossos: instruções de trabalho, notas e guião interno.
 SO_LOCAL = {
     "docs/AGENTS.md",
-    "docs/CHECKPOINT1.md",
     "docs/testes-core.md",
-    "docs/ESR TP2 – Guião do grupo (OTT multimédia).pdf",
+    "docs/ESTADO.md",
+    "docs/GUIAO_DEFESA.md",
+    "docs/enunciado.pdf",
+    "tools/empacotar_entrega.py",
+    ".gitignore",
 }
 EXTENSOES_FORA = (".pyc", ".swp", ".aux", ".log", ".out", ".toc", ".fls", ".fdb_latexmk", ".synctex.gz")
 
@@ -35,13 +40,14 @@ EXTENSOES_FORA = (".pyc", ".swp", ".aux", ".log", ".out", ".toc", ".fls", ".fdb_
 def ficheiros():
     """Caminhos relativos (com /) de tudo o que entra no zip."""
     for pasta, subpastas, nomes in os.walk(RAIZ):
-        subpastas[:] = sorted(d for d in subpastas if d not in PASTAS_FORA)
+        subpastas[:] = sorted(d for d in subpastas if d not in PASTAS_FORA and
+                              os.path.relpath(os.path.join(pasta, d), RAIZ).replace(os.sep, "/") not in PASTAS_FORA_CAMINHO)
         for nome in sorted(nomes):
             rel = os.path.relpath(os.path.join(pasta, nome), RAIZ).replace(os.sep, "/")
             if rel in SO_LOCAL or nome.endswith(EXTENSOES_FORA):
                 continue
-            if rel == "docs/relatorio/main.pdf" or nome.endswith(".zip"):
-                continue                      # o relatório vai à parte, e não metemos zips dentro do zip
+            if nome.endswith(".zip"):
+                continue                      # não metemos zips dentro do zip
             yield rel
 
 
