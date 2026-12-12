@@ -8,8 +8,8 @@ SESSION ?=
 PY      ?= python3
 CTL     := ./bin/ottctl
 SESS    := $(if $(SESSION),--session $(SESSION),)
-TURNO   ?= PLx
-GRUPO   ?= Gy
+TURNO   ?= PL2
+GRUPO   ?= G25
 
 .PHONY: help dashboard dashboard-core up up-core down status events test test-core test-md unit list clean relatorio entrega caminhos medicoes
 
