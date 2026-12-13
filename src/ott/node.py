@@ -467,7 +467,7 @@ class OverlayNode:
         elif mtype == MsgType.HELLO:
             pass
         elif mtype in self._handlers:
-            # contrato (protocolo.md §4): o handler recebe o ID do vizinho, não o objeto
+            # contrato: o handler recebe o ID do vizinho, não o objeto
             try:
                 self._handlers[mtype](self, nb.id, msg)
             except Exception:
