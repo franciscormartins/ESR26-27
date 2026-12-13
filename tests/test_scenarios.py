@@ -8,6 +8,7 @@ from ott.ctl import scenarios
 from ott.ctl.backend import LocalBackend
 from ott.ctl.control import Orchestrator
 from ott.ctl.plan import load_plan
+from ott.ctl.scenarios import Ctx, _loss_note
 from ott.ctl.web import Controller
 from tests.support_ctl import write_mini
 from tests.test_status import FakeReceiver, writer
@@ -88,6 +89,25 @@ class ScenarioTestsTest(unittest.TestCase):
         self.assertIn(("C2", "S1:filme_a"), d[0])                                 # perde o fluxo
         self.assertIn(("C1", "filme_c"), d[1])                                    # tem réplica no S2
         self.assertIn(("C4", "S2:filme_d"), d[2])                                 # não depende do S1
+
+
+class LossCrossingsTest(unittest.TestCase):
+    def test_counts_how_often_the_video_crosses_the_lossy_link(self):
+        paths = {("O1", "O3"): ["O1", "r2", "r4", "O3"], ("O3", "C1"): ["O3", "r4", "C1"]}
+
+        class Orch:
+            plan = load_plan("cenario2")
+
+            def ip_path(self, src, dst):
+                return paths.get((src, dst))
+        ctx = Ctx(Orch())
+        hops = [("O1", "O3"), ("O3", "C1")]
+        self.assertEqual(ctx.crossings(("r4", "eth2", "O3", "eth0"), hops), 2)     # entra no O3 e volta a sair
+        self.assertEqual(ctx.crossings(("r4", "eth3", "C1", "eth0"), hops), 1)
+        self.assertEqual(ctx.crossings(("r4", "eth3", "C1", "eth0"), [("S1", "O1")]), 0)
+        self.assertIn("2 vezes, logo esperado ≈ 1 − 0,9^12 ≈ 72 %", _loss_note(2))
+        self.assertIn("1 vez, logo esperado ≈ 1 − 0,9^6 ≈ 47 %", _loss_note(1))
+        self.assertIn("não foi possível contá-las", _loss_note(0))
 
 
 class ControllerTest(unittest.TestCase):

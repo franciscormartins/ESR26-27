@@ -41,6 +41,7 @@ não depende de o JSON conter ou não quebras de linha e permite rejeitar mensag
 | `WITHDRAW` | nó → vizinhos | `server_id`, `flow`, `epoch` | o nó perdeu o caminho para o fluxo e não tem alternativa viável |
 | `ACTIVATE`, `DEACTIVATE` | nó → vizinho de montante | `server_id`, `flow` (`subscriber_id` opcional, informativo) | abrir/fechar o ramo deste nó para um fluxo (subscrições agregadas) |
 | `ROUTE_TEST` | servidor → árvore do fluxo | `server_id`, `flow`, `seq` (inteiro > 0), `path` (lista de 1 a 64 ids; o servidor é o primeiro) | teste de caminhos (Etapa 3): gerado pelo servidor (`--route-test S`) e reenviado pelos ramos ativos; ver §3.8 |
+| `RECEIVER_REPORT` (**opcional**, D46, por implementar) | cliente → montante → … → servidor | `server_id`, `flow`, `client`, `ssrc`, `fraction_lost`, `lost`, `highest_seq`, `jitter`, `hops` (`frames`, `frames_lost`, `recovered` opcionais) | relatório periódico do recetor (`--receiver-report S`, desligado por omissão); ver §3.9 |
 
 `PING`/`PONG` cumprem o papel do "HELLO/KEEPALIVE (nó, timestamp)" do guião. O `ts` é o relógio
 **monotónico do emissor do PING**; só ele o interpreta (o outro lado limita-se a devolvê-lo),
@@ -191,6 +192,29 @@ Cada identificador ocupa 1 byte de comprimento (1–255) seguido do texto UTF-8.
 versão 1 (sem `salto`), truncados ou com identificadores vazios são rejeitados. Todos os nós
 têm de usar a mesma versão.
 
+**Formato fragmentado e FEC (D44; opcional, decidido em 2026-12-13, por implementar).** O cabeçalho overlay v2 e o
+cabeçalho RTP não mudam. Sem opções, o emissor produz exatamente os mesmos bytes: PT 26, marker 0, um JPEG inteiro por
+pacote. Com `--fragment [N]` (servidor; `N` de 64 a 1400 bytes, por omissão 1400) cada imagem segue em vários pacotes RTP,
+e o payload RTP passa a ser um cabeçalho de 8 bytes (`!HBBI`, big-endian) seguido dos dados:
+
+| Campo | Bits | Significado |
+|---|---|---|
+| `img` | 16 | número da imagem; começa em 1 e dá a volta |
+| `idx` | 8 | índice do fragmento, `0..n-1`; no pacote de paridade, `idx = n` |
+| `n` | 8 | número de fragmentos de dados da imagem, 1 a 255 |
+| `tamanho` | 32 | bytes do JPEG completo, 1 a 4 MiB |
+
+- **PT 96 (dados):** `imagem[idx*S:(idx+1)*S]`; todos os fragmentos têm `S` bytes exceto o último, que leva `marker = 1`.
+- **PT 97 (paridade, só com `--fec`, que implica fragmentar):** XOR dos `n` fragmentos, cada um preenchido com zeros até
+  ao tamanho do maior; segue o último fragmento (`seq + 1`), com `marker = 0`.
+- Todos os pacotes de uma imagem têm o mesmo timestamp RTP e números de sequência consecutivos.
+- `S` não viaja no pacote: o recetor infere-o de um fragmento com `idx < n-1` ou do tamanho da paridade.
+- **Recuperação:** só quando falta exatamente um fragmento de dados e chegou a paridade: XOR da paridade com os
+  restantes, cortado para `S` (no último, para `tamanho - (n-1)*S`). Com duas ou mais perdas a imagem perde-se.
+- O recetor deteta o modo pelo PT. Uma imagem com mais de 255 fragmentos não é enviada (o emissor avisa).
+- Os nós intermédios só leem o cabeçalho RTP e reenviam os mesmos bytes: a fragmentação e a paridade são de ponta a ponta,
+  do servidor ao recetor.
+
 Na CLI, `--publish-flow ID` anuncia e publica o MJPEG desse fluxo; `--subscribe
 SERVIDOR:FLUXO` ativa a subscrição. Todos os nós do caminho têm de executar `ott` para
 receber e encaminhar os datagramas. `--stats S` mostra estatísticas de receção e encaminhamento.
@@ -339,6 +363,33 @@ S1 (origem)            O2                       C1 (cliente)
 - Não compara relógios: valida o **caminho** e a existência da árvore; o atraso de cada ligação é o RTT do PING/PONG.
 - Não altera a tabela de rotas (só a lê) e não há retransmissão: um teste perdido é substituído pelo seguinte.
 - Compatibilidade: um nó antigo (sem handler) ignora o tipo `ROUTE_TEST` sem fechar a ligação.
+
+### 3.9 Relatórios do recetor (`RECEIVER_REPORT`, D46; opcional, por implementar)
+
+Decidido em 2026-12-13. Inspirado nos *receiver reports* do RTCP (RFC 3550), mas enviado como mensagem de controlo (TCP)
+e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo. Só o envia um cliente arrancado com
+`--receiver-report S` (segundos; 0, a omissão, desliga).
+
+| Campo | Tipo/semântica |
+|---|---|
+| `server_id`, `flow` | identificam a rota (strings não vazias) |
+| `client` | id do nó cliente que gera o relatório |
+| `ssrc` | inteiro ≥ 0, fonte RTP a que o relatório se refere |
+| `fraction_lost` | número de 0 a 1, fração de pacotes perdidos desde o relatório anterior |
+| `lost` | inteiro ≥ 0, pacotes perdidos acumulados |
+| `highest_seq` | inteiro ≥ 0, número de sequência mais alto recebido, estendido |
+| `jitter` | número ≥ 0, em segundos (RFC 3550) |
+| `hops` | inteiro ≥ 0; o cliente envia 0 e cada nó que o reenvia soma 1 |
+| `frames`, `frames_lost`, `recovered` (opcionais) | inteiros ≥ 0, contagens por imagem (recebidas, perdidas, recuperadas pela paridade) |
+
+- O cliente envia-o ao seu montante para a rota (`upstream_of(server_id, flow)`).
+- Cada nó só o aceita de um vizinho que esteja nos destinos ativos da rota (`active_destinations`), incrementa `hops`
+  (descarta-o se chegar a 64, `MAX_PATH`) e reenvia-o ao seu montante. O `src` é o do vizinho que reenvia; `client`
+  mantém-se.
+- O servidor guarda o último relatório por `(fluxo, cliente)` e mostra-o em `reports[]` do `status.json`.
+- Não altera a tabela de rotas e não há confirmação nem retransmissão: o relatório seguinte substitui o perdido.
+- **Compatibilidade:** ao contrário do `ROUTE_TEST`, é um tipo novo, e um nó de uma versão anterior fecha a ligação ao
+  recebê-lo. Por isso está desligado por omissão; para o ligar, todos os nós do caminho têm de ser desta versão.
 
 ## 4. Interface para os outros módulos (`OverlayNode`)
 

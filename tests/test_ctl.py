@@ -243,6 +243,35 @@ class CoreBackendTest(unittest.TestCase):
         orch.clear_network()
         self.assertEqual(orch.hop_links, {})
 
+    def test_hop_link_on_a_single_router_uses_the_access_link_of_the_leaf(self):
+        """O O3 e o C1 estão no r4: com o netem no acesso do O3, o vídeo atravessava-o duas vezes (teste N4)."""
+        plan = load_plan("cenario2")
+        for name in plan.core_names():
+            open(os.path.join(self.base, "pycore.5", name), "w").close()
+        links = Orchestrator(plan, CoreBackend(plan, session=5, runner=FakeRunner(), base=self.base),
+                             tempfile.mkdtemp(prefix="ottctl-")).underlay()["links"]
+        nbr = {}
+        for l in links:
+            nbr.setdefault(l["a"], {})[l["b"]] = l["ipb"]
+            nbr.setdefault(l["b"], {})[l["a"]] = l["ipa"]
+
+        class Runner(FakeRunner):
+            def __call__(self_, argv, timeout=20):
+                if argv[-3:-1] == ["route", "get"]:
+                    here = argv[2].rsplit("/", 1)[1]
+                    dst = next(n for n, ip in nbr["r4"].items() if ip == argv[-1])
+                    return 0, f"{argv[-1]} via {nbr[here]['r4']} dev eth0" if here != "r4" else f"{argv[-1]} dev eth0 {dst}"
+                return super().__call__(argv, timeout)
+        runner = Runner()
+        orch = Orchestrator(plan, CoreBackend(plan, session=5, runner=runner, base=self.base),
+                            tempfile.mkdtemp(prefix="ottctl-"))
+        self.assertEqual(orch.hop_link("O3", "C1"), ("r4", "eth3", "C1", "eth0", None))
+        self.assertEqual(orch.hop_link("C1", "O3")[1:3], ("eth0", "r4"))      # a folha, seja qual for o sentido
+        self.assertEqual(orch.hop_link("C1", "O3")[0], "C1")
+        orch.hop_netem("O3", "C1", loss="10")
+        ends = [(c[2].rsplit("/", 1)[1], c[c.index("dev") + 1]) for c in runner.calls if "netem" in c]
+        self.assertEqual(ends, [("r4", "eth3"), ("C1", "eth0")])              # nada no acesso do O3
+
     def test_hop_obstacles_need_the_core(self):
         plan = load_plan(write_mini())
         orch = Orchestrator(plan, LocalBackend(plan), tempfile.mkdtemp())

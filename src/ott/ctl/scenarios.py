@@ -212,6 +212,17 @@ class Ctx:
             self.notes.append(f"o cenário não voltou ao normal: {exc}")
 
     # -- ajudas de rede
+    def crossings(self, link, hops):
+        """Quantas vezes os troços overlay ``hops`` (o caminho do vídeo) passam na ligação do underlay ``link``.
+
+        ``link`` começa por ``(x, ix, y, iy)``. Devolve 0 se não se souber (sem caminho IP, ou ligação a um switch).
+        """
+        ends, total = {link[0], link[2]}, 0
+        for a, b in hops:
+            path = self.orch.ip_path(self.plan.nodes[a].core, self.plan.nodes[b].core) or []
+            total += sum({x, y} == ends for x, y in zip(path, path[1:]))
+        return total
+
     def need_core(self):
         if self.orch.backend.name != "core":
             raise Skip("precisa do CORE (--backend core)")
@@ -250,6 +261,17 @@ class Ctx:
 
 class Skip(Exception):
     pass
+
+
+def _loss_note(crossings):
+    """Explica as imagens perdidas com 10 % de perdas de pacotes numa ligação que o vídeo atravessa ``crossings`` vezes."""
+    text = ("as perdas de imagens superam as de pacotes porque cada imagem (≈ 8 KiB) vai num só datagrama UDP que o IP parte "
+            "em ≈ 6 fragmentos: basta perder um para perder a imagem")
+    if not crossings:
+        return text + " (esperado ≈ 1 − 0,9^6 ≈ 47 % por cada travessia da ligação; não foi possível contá-las)"
+    n = 6 * crossings
+    times = "1 vez" if crossings == 1 else f"{crossings} vezes"
+    return text + f"; o vídeo atravessa a ligação com perdas {times}, logo esperado ≈ 1 − 0,9^{n} ≈ {100 * (1 - 0.9 ** n):.0f} %"
 
 
 TESTS = []
@@ -723,13 +745,14 @@ def n4(ctx):
     f0 = flow(st, client, key)
     ctx.note(f"troço com perdas: {a}→{b} (caminho {'>'.join(path)})")
     ctx.defer(lambda: ctx.orch.hop_clear(a, b))
+    crossed = ctx.crossings(ctx.orch.hop_link(a, b), _hops_of(path))
     ctx.orch.hop_netem(a, b, loss="10")
     st = ctx.sleep(25)
     f1 = flow(st, client, key)
     got, lost = f1["received"] - f0["received"], f1["lost"] - f0["lost"]
     pct = 100 * lost / max(1, got + lost)
     ctx.measure(f"imagens perdidas no {client} ({key}) com 10 % de perdas de pacotes", pct, "%", expect=(15, 85))
-    ctx.note("cada imagem vai fragmentada em vários pacotes IP: basta perder um para perder a imagem (≈ 1 − 0,9^6 ≈ 47 %)")
+    ctx.note(_loss_note(crossed))
     ctx.check("o overlay não dá o vizinho por caído (o controlo TCP aguenta)", b in neighbors(st, a) or a in neighbors(st, b))
 
 
@@ -945,6 +968,7 @@ def b3(ctx):
     st = ctx.require_route("C1", "S1:filme_a", "S1")
     a, ia, b, ib = ctx.underlay_link("C1", "S1")
     f0 = flow(st, "C1", "S1:filme_a")
+    crossed = ctx.crossings((a, ia, b, ib), [("S1", "C1")])
     ctx.defer(lambda: ctx.orch.link_clear(a, ia, b, ib))
     ctx.orch.link_netem(a, ia, b, ib, loss="10")
     st = ctx.sleep(25)
@@ -952,8 +976,7 @@ def b3(ctx):
     got, lost = f1["received"] - f0["received"], f1["lost"] - f0["lost"]
     pct = 100 * lost / max(1, got + lost)
     ctx.measure("imagens perdidas no C1 (S1:filme_a) com 10 % de perdas de pacotes", pct, "%", expect=(15, 80))
-    ctx.note("as perdas de imagens superam as de pacotes porque cada imagem (≈ 8 KiB) vai num só datagrama UDP que o IP parte em "
-             "≈ 6 fragmentos: basta perder um para perder a imagem (esperado ≈ 1 − 0,9^6 ≈ 47 %)")
+    ctx.note(_loss_note(crossed))
     ctx.check("o overlay não dá a ligação por caída (o controlo TCP aguenta)", "S1" in neighbors(st, "C1"))
 
 

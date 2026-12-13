@@ -466,3 +466,86 @@ nós novos sem os pôr no ficheiro, autenticação.
 - [ ] Ensaios 6 e 8 invertidos repetidos.
 - [ ] Relatório compilado (`make -C docs/relatorio`), 12 páginas ou menos.
 - [ ] `make entrega` gera `entrega/ESR-TP2-PLx-Gy-Codigo.zip` (editar PL e G no `Makefile` ou passar `TURNO=PL3 GRUPO=G3`).
+
+---
+
+## 14. Comparação com o PIM
+
+O PIM é multicast ao nível IP, feito pelos routers; o nosso é multicast **aplicacional**: a árvore liga programas `ott` e
+cada réplica é um datagrama UDP unicast para um vizinho (`forwarding.py`, `_forward`). As ideias são em boa parte as
+mesmas. Em uma frase: o nosso desenho parece-se com o **PIM-SSM** (opt-in, uma árvore por fonte, sem RP), mas descobre o
+caminho para a fonte sozinho em vez de o pedir ao encaminhamento unicast.
+
+### Semelhanças
+
+| PIM | No nosso overlay | Onde no código |
+|---|---|---|
+| **Opt-in** (PIM-SM) | o vídeo só segue para quem o pediu; sem destinos, o servidor não emite | `_forward`, `active_destinations` |
+| **Join / Prune** | `ACTIVATE` / `DEACTIVATE`, salto a salto em direção à fonte; só a passagem da procura de 0 para 1 e de 1 para 0 sobe | `handle_activate`, `handle_deactivate` |
+| Estado **(S,G)**, árvore por fonte | rotas e destinos por `(servidor, fluxo)`; a árvore tem raiz no servidor | `RouteEntry`, `RoutingTable.routes` |
+| **SSM** | `--subscribe S1:filme_a` diz a fonte e o conteúdo | `subscriptions.py` |
+| **RPF** | os dados só são aceites do montante; o `ACTIVATE` vai para o montante e um vindo dele é recusado | `_receive_loop` (`incoming != upstream`), `handle_activate` |
+| **Soft state** (só em parte, ver abaixo) | o que se aprende da fonte expira sem anúncios (`route_ttl`, 30 s) | `RoutingTable.expire` |
+
+**Cuidado com o soft state.** No PIM-SM o próprio *join* é retransmitido periodicamente e o estado expira. No nosso, só as
+**rotas** (os candidatos aprendidos dos `ANNOUNCE`) são *soft state*. Os **destinos** criados pelo `ACTIVATE` não têm
+temporizador nem são refrescados: saem com um `DEACTIVATE`, com a queda da ligação ao vizinho (fecho do TCP ou 6 s sem
+nada) ou quando o nó fica sem caminho. Funciona porque o controlo vai em TCP, que entrega ou denuncia a queda; o preço é
+não haver reenvio que corrija um pedido ignorado (só volta a ser enviado quando o montante muda).
+
+**Subscrição sem servidor (D38).** `--subscribe filme_c` parece ASM, mas não é: o cliente escolhe **um** servidor e junta-se
+a esse `(servidor, fluxo)`; nunca recebe de dois. É seleção de réplica no cliente.
+
+### Diferenças
+
+| Aspeto | PIM | Nosso |
+|---|---|---|
+| Ponto de encontro | PIM-SM usa um **RP** e árvores partilhadas (\*,G), com encapsulamento até ao RP | não há RP nem árvore partilhada; os clientes conhecem a fonte pelos anúncios |
+| Caminho para a fonte | **independente do protocolo**: consulta a MRIB | o `ANNOUNCE` é o nosso próprio encaminhamento (vetor de distâncias, mais parecido nisto com o DVMRP) |
+| Verificação RPF | pela **interface** de entrada | pelo **id do nó** do salto anterior, no datagrama (o IP de origem falha com várias interfaces, D26); sem autenticação |
+| Métrica | a do encaminhamento unicast | latência acumulada (RTT/2 por ligação), saltos a desempatar, histerese |
+| Ciclos | confia no encaminhamento unicast | condição de viabilidade do Babel (D34), além do RPF |
+| Fontes | não anuncia periodicamente os caminhos | a fonte envia `ANNOUNCE` de 5 em 5 s por toda a rede (inundação de **controlo**, não de dados como no PIM-DM) |
+| Camada | routers, endereços de grupo, IGMP/MLD | aplicações; sem endereços de grupo nem IGMP (o cliente é ele próprio um nó) |
+| Custo na rede física | uma cópia por ligação da árvore IP | a mesma ligação física pode levar o vídeo várias vezes (ligações overlay que partilham troços) |
+
+**Se perguntarem «porque não usaram multicast IP/PIM?»** O enunciado pede um overlay aplicacional. O overlay também não
+exige suporte multicast nos routers e deixa-nos escolher a métrica; em troca, há mais atraso por salto e cópias repetidas
+em ligações físicas partilhadas.
+
+---
+
+## 15. Extras de streaming: paridade XOR e playout adaptativo
+
+> Decididos em 2026-12-13 (D44 e D45), na branch `extras-streaming`, **por implementar**. Não os apresentar como feitos
+> sem confirmar o estado em `docs/ESTADO.md`. São opcionais: sem as opções, o sistema é o descrito acima.
+
+### Paridade XOR (`--fragment`, `--fec`)
+
+Cada imagem é partida em `n` pedaços de até 1400 bytes, um por pacote, e junta-se um pacote de paridade
+`P = F0 xor F1 xor ... xor Fn-1` (o último pedaço preenchido com zeros). Como `x xor x = 0`, se faltar o `Fk`, o XOR de
+`P` com todos os outros dá `Fk`. O tamanho do JPEG vai no cabeçalho, para cortar os zeros.
+
+- **Recupera uma perda por imagem**, sem pedir nada ao servidor (não há retransmissão nem RTT a mais). Duas perdas na
+  mesma imagem, ou perdas em rajada, não se recuperam.
+- **Custo:** um pacote a mais por imagem (com `n = 7`, cerca de 15 %).
+- **Fragmentar sozinho não ajuda.** Com 10 % de perdas independentes e 7 pedaços, perde-se `1 - 0,9^7`, cerca de 52 % das
+  imagens (hoje, com 6 fragmentos IP, cerca de 48 %). Com a paridade, a imagem só se perde com 2 ou mais perdas em 8
+  pacotes: `1 - (0,9^8 + 8·0,1·0,9^7)`, cerca de 19 %. São valores teóricos, a confirmar no CORE.
+- Só o servidor e o cliente sabem disto; os nós intermédios reenviam os pacotes como sempre.
+
+### Playout adaptativo (`--playout adaptive`)
+
+Os pacotes saem a ritmo certo e chegam a ritmo irregular (jitter). O cliente guarda cada imagem até ao instante
+`t + d + K·v` e só então a mostra:
+
+- `t` é o timestamp RTP (quando foi gerada) e `r` a hora de chegada;
+- `d`, atraso estimado: `d = (1-a)·d + a·(r - t)`;
+- `v`, variação estimada: `v = (1-b)·v + b·|r - t - d|` (`a = b = 0,1`);
+- `K·v` (K = 4) é a margem: **K maior** dá menos imagens atrasadas e mais atraso.
+
+Os relógios não estão sincronizados e não faz mal: a diferença entre eles está dentro de `r - t`, logo dentro de `d`, e
+cancela-se. O valor só é recalculado no início de um «surto» e fica fixo durante ele, para o ritmo não oscilar. Na voz há
+silêncios que separam os surtos; no vídeo não, por isso recomeçamos no arranque, com uma fonte nova, depois de uma pausa
+de 1 s ou mais, ou após 3 imagens tardias seguidas. Uma imagem que chega depois do seu instante conta como tardia e não é
+mostrada. `--playout 60` usa antes um atraso fixo de 60 ms, para comparar.

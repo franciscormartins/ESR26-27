@@ -443,8 +443,10 @@ class Orchestrator:
         """Ligação do underlay onde pôr um obstáculo no troço overlay ``a``→``b``: ``(x, ix, y, iy, sw)``.
 
         Descobre o caminho IP verdadeiro entre os dois nós (``ip route get`` em cada salto) e escolhe a ligação entre dois
-        routers a meio dele; se não houver (os dois nós no mesmo router) usa a primeira. Só no CORE. O resultado fica
-        guardado, para repor a mesma ligação mesmo que o OSPF desvie o caminho depois de um corte.
+        routers a meio dele. Se não houver (os dois nós no mesmo router) usa a ligação de acesso do nó folha do troço (o que
+        só tem um vizinho no overlay; senão, ``b``): a do outro nó também leva o vídeo que ele recebe, e este atravessaria o
+        obstáculo duas vezes. Só no CORE. O resultado fica guardado, para repor a mesma ligação mesmo que o OSPF desvie o
+        caminho depois de um corte.
         """
         key = f"{a}>{b}"
         if key in self.hop_links:
@@ -468,7 +470,13 @@ class Orchestrator:
         if not found:
             raise BackendError(f"o caminho {'>'.join(path)} não tem ligações no desenho do CORE")
         between = [l for l in found if l[0] in routers and l[2] in routers and not l[4]]
-        choice = between[len(between) // 2] if between else found[0]
+        if between:
+            choice = between[len(between) // 2]
+        else:
+            leaves = [n for n in (a, b) if sum(n in edge for edge in self.plan.edges()) == 1]
+            leaf = self._spec(leaves[0] if len(leaves) == 1 else b).core
+            # numa ligação a um switch o efeito só se aplica à saída do nó: fica a primeira, que é a de ``a``
+            choice = next((l for l in found if leaf in (l[0], l[2]) and not l[4]), found[0])
         self.hop_links[key] = list(choice)
         return choice
 
