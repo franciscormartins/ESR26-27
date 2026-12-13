@@ -1,4 +1,4 @@
-# Relatórios do recetor (RECEIVER_REPORT, D46): regras sem rede e S - A - C com nós reais.
+# Relatórios do recetor (RECEIVER_REPORT): regras sem rede e S - A - C com nós reais.
 # PYTHONPATH=src python3 -m unittest tests.test_feedback -v
 import threading
 import unittest

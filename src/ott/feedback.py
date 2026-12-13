@@ -1,4 +1,4 @@
-"""Relatórios do recetor (``RECEIVER_REPORT``, D46; opcional).
+"""Relatórios do recetor (``RECEIVER_REPORT``; opcional).
 
 Inspirado nos *receiver reports* do RTCP (RFC 3550), mas enviado como mensagem
 de controlo do overlay, salto a salto, no sentido contrário ao do vídeo:

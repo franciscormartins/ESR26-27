@@ -68,7 +68,7 @@ class RouteEntry:
         feasibility: Melhor anúncio feito por este nó na época mais recente
             que anunciou, ``(época, atraso, saltos)``, ou ``None`` se ainda não
             anunciou (ou se retirou a rota). É a referência da condição de
-            viabilidade (D34): só servem candidatos de uma época mais recente
+            viabilidade: só servem candidatos de uma época mais recente
             ou da mesma época com ``(atraso, saltos)`` estritamente menor.
     """
     flow: str
@@ -102,7 +102,7 @@ class RoutingTable:
     a jusante) e ``DEACTIVATE`` quando volta a zero.
 
     O montante é escolhido entre os candidatos viáveis (último anúncio de cada
-    vizinho) pela menor latência acumulada (D34); latências praticamente iguais
+    vizinho) pela menor latência acumulada; latências praticamente iguais
     desempatam por menos saltos e depois pelo ID do vizinho. Só se troca de
     montante por latência se a melhoria passar a histerese (``delay_hysteresis``
     relativo e ``delay_min_gain`` absoluto, em s); ver ``_select``.
@@ -116,7 +116,7 @@ class RoutingTable:
     do que esse tempo é esquecido e, se era o montante, a rota é reparada ou
     retirada como numa queda. ``None`` desliga a expiração.
 
-    Envios (D28): as mensagens são decididas sob o bloqueio e entram nessa
+    Envios: as mensagens são decididas sob o bloqueio e entram nessa
     altura numa fila única; são enviadas fora do bloqueio, por ordem, por uma
     thread de cada vez. Assim, decisões de threads diferentes (por exemplo, um
     ``ACTIVATE`` e o ``DEACTIVATE`` de uma troca de montante logo a seguir)
@@ -204,7 +204,7 @@ class RoutingTable:
             return route.upstream, (None if hops is None else int(hops)), delay
 
     def sources_of(self, flow, node_id=None):
-        """Servidores com caminho para ``flow``, do preferido para o pior (D38).
+        """Servidores com caminho para ``flow``, do preferido para o pior.
 
         Devolve ``[(origem, atraso, saltos)]`` ordenado por menor latência
         acumulada, depois menos saltos e depois ID; ``atraso`` é ``inf`` se a
@@ -297,7 +297,7 @@ class RoutingTable:
         candidatos esquecidos. Sem ``route_ttl`` não faz nada.
 
         Também apaga da tabela as rotas mortas: retiradas por este nó há mais
-        de ``route_ttl`` (acabou a retenção da D27), sem montante, sem
+        de ``route_ttl`` (acabou a retenção), sem montante, sem
         candidatos, sem ramos a jusante e sem subscritores locais. Assim os
         servidores que desapareceram não ficam para sempre na tabela nem no
         estado escrito pelo nó.
@@ -497,7 +497,7 @@ class RoutingTable:
 
     @staticmethod
     def _feasible(route, candidate):
-        """Condição de viabilidade (D34), como no Babel.
+        """Condição de viabilidade, como no Babel.
 
         Serve um candidato de uma época mais recente do que a última anunciada
         por este nó, ou da mesma época com ``(atraso, saltos)`` anunciados
@@ -539,7 +539,7 @@ class RoutingTable:
         return max(self.delay_min_gain, self.delay_hysteresis * delay) / 2
 
     def _select(self, node, route):
-        """Escolhe o montante entre os candidatos válidos e viáveis (D34).
+        """Escolhe o montante entre os candidatos válidos e viáveis.
 
         1. ``D*`` é o menor atraso; contam como empatados os candidatos a menos
            de ``_tie_band(D*)`` dele (com ``D*`` infinito, todos). Entre estes,
@@ -587,9 +587,9 @@ class RoutingTable:
 
         Enquanto o montante atual só tem o anúncio da época anterior, o nó
         continua a anunciar essa época e só propaga a nova quando o caminho
-        escolhido a trouxer (D34). Anunciar a época nova com o caminho antigo
+        escolhido a trouxer. Anunciar a época nova com o caminho antigo
         tornava esse montante inviável (``_feasible``) e obrigava a trocar
-        para a primeira cópia a chegar, a oscilação que a D21 eliminou.
+        para a primeira cópia a chegar, a oscilação que se quer evitar.
         """
         candidate = route.candidates.get(route.upstream) if route.upstream else None
         return route.epoch if candidate is None else candidate.epoch
@@ -616,7 +616,7 @@ class RoutingTable:
 
     @contextmanager
     def _transaction(self, node):
-        """Bloqueio da tabela + envios pela ordem das decisões (D28).
+        """Bloqueio da tabela + envios pela ordem das decisões.
 
         Dá uma lista onde o chamador junta as ações ``("send", vizinho, msg)``
         e ``("broadcast", msg, excluídos)``. Ainda sob o bloqueio, as ações
@@ -682,7 +682,7 @@ class RoutingTable:
                     and epoch <= route.epoch:
                 if not self._hold_down_over(route):
                     # Anúncio da época retirada ou anterior, ainda em trânsito:
-                    # aceitá-lo podia formar um ciclo fantasma (L9).
+                    # aceitá-lo podia formar um ciclo fantasma.
                     return False
                 # Fim da retenção: aceita qualquer época (ex.: servidor
                 # reiniciado com o relógio atrasado).
@@ -835,7 +835,7 @@ class AnnouncementPublisher:
 
     A época de cada fluxo começa em ``first_epoch`` e avança uma unidade por
     ronda. Por omissão é a hora do arranque em milissegundos, para que um
-    servidor reiniciado anuncie épocas maiores do que as anteriores (D27).
+    servidor reiniciado anuncie épocas maiores do que as anteriores.
     """
     def __init__(self, node, flows, interval=5.0, routing_table=None, first_epoch=None):
         self.node = node
@@ -853,7 +853,7 @@ class AnnouncementPublisher:
         self.routing_table = routing_table
         if first_epoch is None:
             # Épocas a partir da hora do arranque (ms): um servidor reiniciado
-            # anuncia épocas maiores do que as que deixou na rede (D27).
+            # anuncia épocas maiores do que as que deixou na rede.
             first_epoch = int(time.time() * 1000)
         if not isinstance(first_epoch, int) or isinstance(first_epoch, bool) \
                 or first_epoch < 1:

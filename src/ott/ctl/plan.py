@@ -14,7 +14,7 @@ repositório; sem isto usa ``videos/<fluxo>.Mjpeg`` se existir e, senão, o film
 dois servidores é o mesmo vídeo) e ``route_test`` (segundos entre os ``ROUTE_TEST`` que cada servidor gera, 2 por omissão; 0 = não).
 
 Campos de cada nó: ``core`` (nome do nó no CORE; por omissão o campo ``core`` do overlay ou o próprio id), ``serve``,
-``publish``, ``subscribe`` (``SERVIDOR:FLUXO`` ou só ``FLUXO``, qualquer servidor, D38), ``bootstrap`` (id do bootstrapper deste nó; por omissão o do plano; ``null`` = nenhum),
+``publish``, ``subscribe`` (``SERVIDOR:FLUXO`` ou só ``FLUXO``, qualquer servidor), ``bootstrap`` (id do bootstrapper deste nó; por omissão o do plano; ``null`` = nenhum),
 ``neighbors`` (ids dos vizinhos, estratégia 1), ``core_bootstrap`` e ``core_neighbors`` (endereços a usar no CORE,
 quando o IP do ficheiro overlay não serve: ligações diretas sem rotas), ``spare`` (só arranca se pedido) e ``extra``
 (argumentos acrescentados à linha de comandos do ``ott``).
@@ -88,7 +88,7 @@ class Plan:
         for n in self.nodes.values():
             for sub in n.subscribe:
                 server, sep, flow = sub.partition(":")
-                if not sep:   # só o fluxo (D38): basta um servidor publicá-lo
+                if not sep:   # só o fluxo: basta um servidor publicá-lo
                     if not any(sub in flows for flows in publishes.values()):
                         raise PlanError(f"{self.name}: {n.id} subscreve {sub}, que ninguém publica")
                 elif flow not in publishes.get(server, ()):

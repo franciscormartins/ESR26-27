@@ -9,7 +9,7 @@ estes ficheiros sem precisar de rede.
 Só lê: usa a API pública do nó e olha para a tabela de rotas sem a alterar. Os eventos de rotas e de fluxos saem de
 comparar fotografias sucessivas, por isso duas mudanças dentro do mesmo intervalo contam como uma só.
 
-``reports`` são os relatórios do recetor (D46) que chegaram a este nó, ou seja, só há no servidor do fluxo: o último
+``reports`` são os relatórios do recetor que chegaram a este nó, ou seja, só há no servidor do fluxo: o último
 de cada (fluxo, cliente), com ``age_s`` segundos desde a receção.
 """
 import json
@@ -39,7 +39,7 @@ class StatusWriter:
         self.path = path
         self.route_tester = route_tester   # RouteTester (Etapa 3), opcional
         self._prev_test_paths = {}
-        self.report_relay = report_relay   # ReportRelay (D46), opcional
+        self.report_relay = report_relay   # ReportRelay, opcional
         self.node = node
         self.table = routing_table
         self.forwarder = forwarder

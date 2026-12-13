@@ -1,4 +1,4 @@
-"""Buffer de playout do recetor, fixo ou adaptativo (D45).
+"""Buffer de playout do recetor, fixo ou adaptativo.
 
 Segue o atraso de playout da matéria (Kurose & Ross, 7.ª ed., secção 9.3). Por cada
 imagem completa (uma observação por imagem, no instante em que chega o último

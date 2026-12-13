@@ -8,8 +8,8 @@ Uso:   python3 tools/empacotar_entrega.py --turno PL3 --grupo G3
        make entrega TURNO=PL3 GRUPO=G3          (corre os testes e compila o relatório primeiro)
 
 O que fica de fora do .zip: a pasta .git, caches do Python, os registos de ensaios (`ott-logs/`), a pasta
-`entrega/`, o relatório (docs/relatorio/), as notas de trabalho e o que só serve para empacotar (ver
-SO_LOCAL). O zip tem uma pasta de topo com o nome do ficheiro, para não se espalhar ao descompactar.
+`entrega/`, o relatório e a restante documentação (docs/), as notas de trabalho e o que só serve para empacotar (ver
+SO_LOCAL). Do Makefile saem os alvos que precisam do que não vai no zip. O zip tem uma pasta de topo com o nome do ficheiro, para não se espalhar ao descompactar.
 """
 import argparse
 import os
@@ -22,15 +22,10 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Pastas que nunca entram, onde quer que estejam.
 PASTAS_FORA = {".git", "__pycache__", "entrega", "ott-logs", ".venv", ".idea", ".vscode", ".claude"}
-# O relatório (fontes incluídas) é entregue à parte, em PDF.
-PASTAS_FORA_CAMINHO = {"docs/relatorio"}
+# O relatório é entregue à parte, em PDF; o resto de docs/ são notas e guias nossos.
+PASTAS_FORA_CAMINHO = {"docs"}
 # Ficheiros (caminhos a partir da raiz) que são só nossos: instruções de trabalho, notas e guião interno.
 SO_LOCAL = {
-    "docs/AGENTS.md",
-    "docs/testes-core.md",
-    "docs/ESTADO.md",
-    "docs/GUIAO_DEFESA.md",
-    "docs/enunciado.pdf",
     "tools/empacotar_entrega.py",
     ".gitignore",
 }
@@ -51,6 +46,25 @@ def ficheiros():
             yield rel
 
 
+def makefile_do_zip(texto):
+    """O Makefile sem os alvos `relatorio` e `entrega`, que precisam de ficheiros que não vão no zip."""
+    fora = ("relatorio", "entrega")
+    linhas, saltar = [], False
+    for linha in texto.split("\n"):
+        if re.match(r"(relatorio|entrega):", linha):
+            saltar = True
+            continue
+        if saltar and linha.startswith("\t"):
+            continue
+        saltar = False
+        if re.match(r'\t@echo "make (relatorio|entrega) ', linha) or "docs/relatorio" in linha or "TURNO" in linha or "GRUPO" in linha:
+            continue
+        if linha.startswith(".PHONY:"):
+            linha = " ".join(p for p in linha.split(" ") if p not in fora)
+        linhas.append(linha)
+    return "\n".join(linhas)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--turno", default="PLx", help="turno prático, por exemplo PL3")
@@ -68,7 +82,11 @@ def main(argv=None):
     n = 0
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for rel in ficheiros():
-            z.write(os.path.join(RAIZ, rel), f"{base}-Codigo/{rel}")
+            if rel == "Makefile":
+                with open(os.path.join(RAIZ, rel), encoding="utf-8") as f:
+                    z.writestr(f"{base}-Codigo/{rel}", makefile_do_zip(f.read()))
+            else:
+                z.write(os.path.join(RAIZ, rel), f"{base}-Codigo/{rel}")
             n += 1
     print(f"{zip_path}: {n} ficheiros, {os.path.getsize(zip_path) / 1024:.0f} KiB")
 

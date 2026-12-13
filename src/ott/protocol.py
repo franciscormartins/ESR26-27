@@ -6,7 +6,7 @@ tamanho do JSON, de forma a delimitar mensagens sobre TCP:
     {"type": "<TIPO>", "src": "<id do nó emissor>", "data": {...}}
 
 Os campos obrigatórios de cada tipo estão em REQUIRED e são validados tanto
-ao enviar como ao receber (ver docs/protocolo.md).
+ao enviar como ao receber.
 """
 import json
 import math
@@ -39,7 +39,7 @@ class MsgType:
     WITHDRAW = "WITHDRAW"    # nó -> vizinhos: perdeu o caminho para (servidor, fluxo)
     # Etapa 3 - teste de caminhos
     ROUTE_TEST = "ROUTE_TEST"
-    # Extra (D46) - relatório do recetor, do cliente até ao servidor
+    # Extra - relatório do recetor, do cliente até ao servidor
     RECEIVER_REPORT = "RECEIVER_REPORT"
 
 
@@ -121,7 +121,7 @@ REQUIRED = {
     # (o servidor é o primeiro; cada nó junta o seu id antes de reenviar)
     MsgType.ROUTE_TEST: {"server_id": _is_str, "flow": _is_str, "seq": _is_pos_int,
                          "path": _is_path},
-    # D46: perdas por pacote RTP; jitter em segundos; hops conta os nós que o reenviaram
+    # perdas por pacote RTP; jitter em segundos; hops conta os nós que o reenviaram
     MsgType.RECEIVER_REPORT: {
         "server_id": _is_label, "flow": _is_label, "client": _is_label,
         "ssrc": _is_counter, "fraction_lost": _is_fraction,

@@ -1,4 +1,4 @@
-"""Subscrições locais de um nó: com servidor fixo ou só pelo fluxo (D38).
+"""Subscrições locais de um nó: com servidor fixo ou só pelo fluxo.
 
 Uma subscrição ``SERVIDOR:FLUXO`` ativa a rota desse servidor assim que ela é
 conhecida, como sempre. Uma subscrição só ``FLUXO`` (o mesmo filme publicado por

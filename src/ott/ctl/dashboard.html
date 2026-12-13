@@ -396,7 +396,7 @@ function updateVideo() {
   if ($("v-sel") && sel) { $("v-sel").textContent = sel.id; $("v-health").textContent = LABELS[sel.health] || sel.health; $("v-health").style.background = COLORS[sel.health]; }
   document.querySelectorAll(".tile").forEach(el => {
     const n = S.nodes[el.dataset.n], st = (n && n.status) || {}, [o, fl] = el.dataset.f.split(":");
-    // sem ":" é uma subscrição sem servidor fixo (D38): o fluxo traz o servidor em uso
+    // sem ":" é uma subscrição sem servidor fixo: o fluxo traz o servidor em uso
     const f = (st.flows || []).find(x => fl === undefined ? x.subscription === o : x.origin === o && x.flow === fl);
     const r = f && (st.routes || []).find(x => x.origin === f.origin && x.flow === f.flow);
     const ok = n && n.health === "up" && f && f.active && !f.stalled;
@@ -466,7 +466,7 @@ function wireVideo() {
   });
 }
 
-/* Clientes: o professor escolhe que filmes cada cliente vê (o cliente é relançado com as subscrições novas). */
+/* Clientes: escolhe-se que filmes cada cliente vê (o cliente é relançado com as subscrições novas). */
 function tabClients() {
   const cands = Object.values(S.nodes).filter(n => n.role !== "servidor");
   if (!cands.length) return '<p class="muted">Sem clientes.</p>';

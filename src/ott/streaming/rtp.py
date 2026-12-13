@@ -19,7 +19,7 @@ por um pequeno cabeçalho do overlay que diz a que transmissão pertence:
   sequência (16 bits) permite ao cliente detetar perdas e pacotes fora de
   ordem; o timestamp usa o relógio de 90 kHz habitual em vídeo, para se poder
   calcular o jitter (o exemplo do livro usava segundos inteiros).
-- Opcionalmente (D44) uma imagem segue em vários pacotes: PT 96 (fragmentos)
+- Opcionalmente uma imagem segue em vários pacotes: PT 96 (fragmentos)
   e PT 97 (paridade XOR), com um cabeçalho próprio no início do payload RTP
   (ver ``fragment.py``). Os cabeçalhos do overlay e RTP não mudam.
 """

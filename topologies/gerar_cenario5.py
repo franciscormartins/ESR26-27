@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera o cenário 5 (dois servidores, anel com acessos): topologies/cenario5.{xml,json,plano.json}.
 
-Desenho (ver docs/CENARIO5.md):
+Desenho:
 
             C1   O5   C2            C5 junto do O1
               \\  |  /
@@ -69,7 +69,7 @@ OVERLAY = [
     ("C1", "O5"), ("C2", "O5"), ("C3", "O6"), ("C4", "O6"), ("C5", "O1"),
 ]
 # o que corre em cada nó: dois servidores com pelo menos dois fluxos distintos cada; o filme_c é publicado pelos dois
-# (réplica) e o C1 e o C5 subscrevem-no sem servidor fixo (D38): cada um usa o servidor mais perto e passa para o
+# (réplica) e o C1 e o C5 subscrevem-no sem servidor fixo: cada um usa o servidor mais perto e passa para o
 # outro se esse cair. Os clientes partilham ramos (C1 e C2 o filme_a, C3 e C4 o filme_d).
 PLAN = {
     "S1": {"serve": True, "publish": ["filme_a", "filme_b", "filme_c"]},
@@ -143,7 +143,7 @@ def overlay_json(ifaces):
         "_comment": ("Cenário 5 (dois servidores, anel com acessos): S1 publica filme_a, filme_b e filme_c; S2 publica "
                      "filme_c e filme_d (filme_c é uma réplica). Anel O1-O2-O3-O4 com os servidores em lados opostos, acessos O5 (C1, C2) e O6 (C3, C4), "
                      "C5 no O1 e O7 suplente entre O5 e O6. A ligação O1-O4 tem 10 ms no underlay. O id overlay é igual "
-                     "ao nome do nó no CORE. Gerado por topologies/gerar_cenario5.py; ver docs/CENARIO5.md."),
+                     "ao nome do nó no CORE. Gerado por topologies/gerar_cenario5.py."),
         "nodes": {n: {"host": ifaces[n][0][1], "core": n, "neighbors": sorted(neighbors[n])} for n in ORDER},
     }
 

@@ -71,7 +71,7 @@ class TopologyConsistencyTest(unittest.TestCase):
                     core = info.get("core", oid)
                     self.assertIn(core, names.values(), f"{oid}: nó {core} não existe no XML")
                     self.assertEqual(ips.get(info["host"]), core, f"{oid}: {info['host']} não é IP de {core}")
-                    for peer in info["neighbors"]:  # uma aresta basta: o bootstrapper torna-a simétrica (D6)
+                    for peer in info["neighbors"]:  # uma aresta basta: o bootstrapper torna-a simétrica
                         self.assertIn(peer, nodes, f"{oid}: vizinho {peer} desconhecido")
                 cores = [i.get("core", o) for o, i in nodes.items()]
                 self.assertEqual(len(set(cores)), len(cores), "dois nós overlay no mesmo nó do CORE")
@@ -203,7 +203,7 @@ class Scenario4Test(unittest.TestCase):
 
 
 class Scenario5Test(unittest.TestCase):
-    """Cenário 5 (docs/CENARIO5.md): dois servidores com dois fluxos distintos cada, anel com acessos."""
+    """Cenário 5: dois servidores com dois fluxos distintos cada, anel com acessos."""
 
     def setUp(self):
         self.xml, self.cfg = load(5)
@@ -225,7 +225,7 @@ class Scenario5Test(unittest.TestCase):
         servers = {n: set(i["publish"]) for n, i in self.plan.items() if i.get("serve")}
         self.assertEqual(sorted(servers), ["S1", "S2"])
         self.assertTrue(all(len(f) >= 2 for f in servers.values()))
-        self.assertEqual(servers["S1"] & servers["S2"], {"filme_c"})          # a réplica (D38)
+        self.assertEqual(servers["S1"] & servers["S2"], {"filme_c"})          # a réplica
         subs = [sub for i in self.plan.values() for sub in i.get("subscribe", [])]
         for sub in subs:   # cada subscrição tem quem a sirva
             server, sep, flow = sub.partition(":")
@@ -297,7 +297,7 @@ if __name__ == "__main__":
 
 
 class IpPathsTest(unittest.TestCase):
-    """Cada ligação overlay tem um único caminho IP (D42): sem empates de OSPF, a árvore não depende da sorte."""
+    """Cada ligação overlay tem um único caminho IP: sem empates de OSPF, a árvore não depende da sorte."""
 
     def test_scenarios_with_routers_have_no_equal_cost_ties_except_the_web(self):
         # o cenário 4 (teia) tem empates de propósito; os outros não podem ter

@@ -333,7 +333,7 @@ def make_handler(controller):
             q = parse_qs(urlsplit(self.path).query)
             node, flow = (q.get("node") or [""])[0], (q.get("flow") or [""])[0]
             origin, sep, name = flow.partition(":")
-            if not sep:   # subscrição sem servidor fixo (D38): o nó grava any_FLUXO.jpg
+            if not sep:   # subscrição sem servidor fixo: o nó grava any_FLUXO.jpg
                 origin, name = "any", flow
             spec = c.orch.plan.nodes.get(node) if c.orch else None
             if spec is None or flow not in spec.subscribe or not name:

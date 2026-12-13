@@ -1,4 +1,4 @@
-"""Fragmentação de imagens JPEG em vários pacotes RTP, com paridade XOR (D44).
+"""Fragmentação de imagens JPEG em vários pacotes RTP, com paridade XOR.
 
 Cada payload RTP do modo fragmentado leva um cabeçalho de 8 bytes:
 

@@ -92,7 +92,7 @@ class StrictRpfTest(unittest.TestCase):
         self.assertEqual(self.receiver.stats.received, 0)
 
     def test_upstream_identified_by_id_not_source_ip(self):
-        # Regressão L7 (CORE, cenário 3): o montante U envia o UDP por outra
+        # Regressão (CORE, cenário 3): o montante U envia o UDP por outra
         # interface, com um IP de origem diferente do da ligação TCP. O pacote
         # leva o id de U e tem de ser aceite; reencaminhado leva o id do A.
         self.send_from("X", 1, hop="U")

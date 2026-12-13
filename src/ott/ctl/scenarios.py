@@ -599,7 +599,7 @@ def g7(ctx):
 
 @test("G8", "Réplica: um cliente sem servidor fixo passa para outro servidor quando o seu cai")
 def g8(ctx):
-    """D38: subscrever só o fluxo (sem servidor) escolhe o servidor mais perto e muda se ele cair."""
+    """Subscrever só o fluxo (sem servidor) escolhe o servidor mais perto e muda se ele cair."""
     plan = ctx.plan
     pairs = [(c.id, sub) for c in _clients(plan) for sub in c.subscribe
              if ":" not in sub and len(plan.publishers_of(sub)) > 1]
@@ -994,7 +994,7 @@ def b3(ctx):
     ctx.check("o overlay não dá a ligação por caída (o controlo TCP aguenta)", "S1" in neighbors(st, "C1"))
 
 
-@test("B6", "Menor latência ganha mesmo com mais saltos (S1 com 100 ms, D34)", C4, core=True)
+@test("B6", "Menor latência ganha mesmo com mais saltos (S1 com 100 ms)", C4, core=True)
 def b6(ctx):
     ctx.need_core()
     st = ctx.settle()
@@ -1006,8 +1006,8 @@ def b6(ctx):
     dt, st = ctx.wait(lambda s: upstream(s, "C1", "S2:filme_c") not in (None, "S1"), 30,
                       "o C1 trocar o montante do filme_c para o caminho de menor latência")
     ctx.measure("tempo até o C1 trocar para o caminho de 3 saltos", dt, "s", expect=(0, 30))
-    ctx.note("com a métrica de latência acumulada (D34) o caminho de 3 saltos por O1 ganha ao de 2 saltos por S1 quando este "
-             "tem 100 ms; a documentação antiga (D21, saltos primeiro) já não vale")
+    ctx.note("com a métrica de latência acumulada o caminho de 3 saltos por O1 ganha ao de 2 saltos por S1 quando este "
+             "tem 100 ms")
 
 
 # ---------------------------------------------------------------- execução
@@ -1178,7 +1178,7 @@ def _demo4():
                  "fluxos dos dois servidores. Repara na árvore de cada fluxo: o C1 recebe o filme_c através do S1 e o C2 recebe "
                  "o filme_a através do S2. Cada servidor é também caminho de passagem do outro."},
         {"title": "A rota de cada fluxo", "flow": "S2:filme_c", "focus": ["S2", "S1", "C1", "O3", "O1"], "core": False, "run": None,
-         "text": "Cada nó construiu a sua tabela de rotas com os anúncios dos servidores (latência acumulada; os saltos só desempatam, D34). "
+         "text": "Cada nó construiu a sua tabela de rotas com os anúncios dos servidores (latência acumulada; os saltos só desempatam). "
                  "Clica num nó para ver a tabela: montante, saltos, destinos e os candidatos de cada vizinho. "
                  "O filme_c chega ao C1 em 2 saltos (S2–S1–C1); a alternativa, S2–O3–O1–C1, tem 3."},
         {"title": "Cai o servidor S1", "flow": "S2:filme_c", "focus": ["S1", "C1", "O1", "O3"], "core": False, "run": kill_s1,

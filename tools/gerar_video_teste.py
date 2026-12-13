@@ -17,7 +17,7 @@ import io
 
 from PIL import Image, ImageDraw, ImageFont
 
-LARGURA, ALTURA = 384, 288          # o mesmo tamanho do filme do professor
+LARGURA, ALTURA = 384, 288          # o mesmo tamanho do filme de apoio
 
 
 def cor(i, matiz=0):

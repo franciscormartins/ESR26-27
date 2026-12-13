@@ -246,12 +246,12 @@ class Orchestrator:
             self.record("todos os nós parados", "down")
             self.save()
 
-    # -- subscrições dos clientes (o professor escolhe o que cada um vê) --------
+    # -- subscrições dos clientes (escolher o que cada um vê) --------
 
     def subscription_options(self):
         """O que um cliente pode subscrever: ``[{key, flow, server, publishers, video}]``.
 
-        ``SERVIDOR:FLUXO`` pede esse servidor; só ``FLUXO`` (D38) usa o servidor mais perto e muda se ele cair (só se
+        ``SERVIDOR:FLUXO`` pede esse servidor; só ``FLUXO`` usa o servidor mais perto e muda se ele cair (só se
         mais do que um servidor publica o fluxo).
         """
         out = []

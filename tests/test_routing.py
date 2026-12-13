@@ -131,7 +131,7 @@ class AnnouncementPublisherTest(unittest.TestCase):
 
     def test_default_epochs_start_from_clock_so_restart_is_newer(self):
         # Um servidor reiniciado tem de anunciar épocas maiores do que as que
-        # deixou na rede (L9): por omissão começam na hora do arranque, em ms.
+        # deixou na rede: por omissão começam na hora do arranque, em ms.
         before = int(time.time() * 1000)
         old = AnnouncementPublisher(FakeNode(), ["filme_a"])
         rounds = [old.publish_once()[0]["data"]["epoch"] for _ in range(50)]
@@ -241,7 +241,7 @@ class AnnouncementLearningTest(unittest.TestCase):
         self.assertEqual(table.get("S1", "filme_a").upstream, "O3")
         # Época nova vinda primeiro por um caminho pior: o montante atual (O3)
         # mantém-se e a época nova só é propagada quando chegar a cópia do O3
-        # (não se anuncia uma época com o caminho da anterior, D34).
+        # (não se anuncia uma época com o caminho da anterior).
         self.assertFalse(table.handle_announce(node, "O4", self.announce(2, 4)))
         route = table.get("S1", "filme_a")
         self.assertEqual((route.epoch, route.metric, route.upstream), (2, 1, "O3"))
@@ -466,7 +466,7 @@ class RouteActivationTest(unittest.TestCase):
 
 class RouteSelectionTest(unittest.TestCase):
     """Tabela de candidatos; métrica principal: latência acumulada, com
-    histerese; desempate por saltos e pelo ID do vizinho (D34)."""
+    histerese; desempate por saltos e pelo ID do vizinho."""
 
     class Node(AnnouncementLearningTest.Node):
         def __init__(self):
@@ -495,7 +495,7 @@ class RouteSelectionTest(unittest.TestCase):
         node.received_broadcasts.clear()
 
         # A cópia do O5 chega primeiro: fica o O1 e a época 2 ainda não é
-        # anunciada; é anunciada uma vez, quando chega a cópia do O1 (D34).
+        # anunciada; é anunciada uma vez, quando chega a cópia do O1.
         self.assertFalse(table.handle_announce(node, "O5", self.announce("O5", 2, 2)))
         self.assertTrue(table.handle_announce(node, "O1", self.announce("O1", 2, 1)))
 
@@ -535,7 +535,7 @@ class RouteSelectionTest(unittest.TestCase):
         self.assertEqual(route.upstream, "O7")              # estável nas rondas seguintes
 
     def test_lower_delay_wins_even_with_more_hops_whatever_the_order(self):
-        # Substitui o contrato da D21 ("menos saltos ganha sempre"): D34.
+        # A latência acumulada manda; os saltos só desempatam.
         for order in (("O3", "O7"), ("O7", "O3")):
             with self.subTest(order=order):
                 table, node = RoutingTable(), self.Node()
@@ -649,7 +649,7 @@ class RouteSelectionTest(unittest.TestCase):
 
 
 class FeasibilityTest(unittest.TestCase):
-    """D34: condição de viabilidade (época, atraso, saltos) e épocas anunciadas."""
+    """Condição de viabilidade (época, atraso, saltos) e épocas anunciadas."""
 
     Node = RouteSelectionTest.Node
     announce = RouteSelectionTest.announce
@@ -786,7 +786,7 @@ class FeasibilityTest(unittest.TestCase):
 
 
 class LoopFreedomTest(unittest.TestCase):
-    """D34: rede simulada em memória, entregas por ordem aleatória, RTT a mudar,
+    """Rede simulada em memória, entregas por ordem aleatória, RTT a mudar,
     ligações a cair e a voltar; o grafo de montantes nunca pode ter ciclos."""
 
     LINKS = [("S1", "A"), ("S1", "B"), ("A", "B"), ("A", "C"), ("B", "D"),
@@ -809,7 +809,7 @@ class LoopFreedomTest(unittest.TestCase):
             return self.net.rtt.get(frozenset((self.id, neighbor)))
 
         def neighbor_ids(self):
-            # a exceção das folhas (D36, RoutingTable._only_neighbor) usa-o
+            # a exceção das folhas (RoutingTable._only_neighbor) usa-o
             return sorted(self.net.adj[self.id])
 
         def send(self, neighbor, msg):
@@ -868,7 +868,7 @@ class LoopFreedomTest(unittest.TestCase):
         self.run_random_network(self.LINKS, ["C", "D", "E", "F"])
 
     def test_upstream_graph_never_has_cycles_with_leaf_nodes(self):
-        """D36: folhas (um só vizinho) aceitam anúncios não viáveis do montante; sem ciclos."""
+        """Folhas (um só vizinho) aceitam anúncios não viáveis do montante; sem ciclos."""
         links = self.LINKS + [("D", "G"), ("F", "H"), ("E", "I")]
         self.run_random_network(links, ["C", "D", "G", "H", "I"], seeds=60)
 
@@ -984,7 +984,7 @@ class WithdrawRepairTest(unittest.TestCase):
         self.assertEqual([m["type"] for m, _ in node.received_broadcasts], ["WITHDRAW"])
 
     def test_withdrawn_route_rejects_stale_announcements(self):
-        # Regressão L9 (CORE, cenário 3, ensaio 9): depois do WITHDRAW, anúncios
+        # Regressão (CORE, cenário 3, ensaio 9): depois do WITHDRAW, anúncios
         # da época retirada ainda em trânsito formavam um ciclo fantasma.
         table, node = RoutingTable(route_ttl=30), self.Node()
         route = self.feed(table, node, ("O1", 50, 1))
@@ -1037,7 +1037,7 @@ class WithdrawRepairTest(unittest.TestCase):
 
 
 class SendOrderTest(unittest.TestCase):
-    """Regressão L10 (CORE, cenário 3): os envios saem pela ordem em que foram decididos."""
+    """Regressão (CORE, cenário 3): os envios saem pela ordem em que foram decididos."""
 
     class SlowNode:
         """O primeiro ACTIVATE para O7 demora: dá tempo a outra thread de decidir e enviar."""

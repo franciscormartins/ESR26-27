@@ -1,4 +1,4 @@
-# Subscrições sem servidor fixo (D38): escolha do servidor, failover e histerese.
+# Subscrições sem servidor fixo: escolha do servidor, failover e histerese.
 # PYTHONPATH=src python3 -m unittest tests.test_subscriptions -v
 import os
 import unittest

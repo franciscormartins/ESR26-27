@@ -15,14 +15,14 @@ Opções úteis nos testes:
   --stats SEGUNDOS    escreve periodicamente os vizinhos e o RTT de cada um
   --subscribe S:F     subscreve o fluxo F do servidor S (repetível)
   --subscribe F       subscreve o fluxo F de qualquer servidor que o publique: escolhe o mais perto
-                      e passa para outro se esse deixar de ter caminho (D38)
+                      e passa para outro se esse deixar de ter caminho
   --fragment [N]      o servidor parte cada imagem em fragmentos de N bytes (64 a 1400; default 1400)
   --fec               o servidor junta um pacote de paridade XOR a cada imagem (implica --fragment)
   --playout adaptive|MS  o cliente mostra cada imagem no seu instante de playout (atraso adaptativo ou fixo,
                       até 2000 ms), em vez de logo que chega
   --playout-k K       desvios usados no atraso adaptativo (default 4)
   --receiver-report S o cliente envia ao servidor, pelo caminho inverso, um relatório de cada fluxo recebido
-                      a cada S s (D46; default 0 = não enviar; todos os nós o reencaminham)
+                      a cada S s (default 0 = não enviar; todos os nós o reencaminham)
   --gui               mostra o vídeo da primeira subscrição numa janela
   --live [S]          bloco fixo na consola, redesenhado a cada S s (default 2): por fluxo,
                       pacotes recebidos e perdidos, vizinho de onde vêm (saltos), destinos e trocas

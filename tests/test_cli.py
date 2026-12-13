@@ -95,7 +95,7 @@ class PublishFlowOptionTest(unittest.TestCase):
 
 
 class SubscribeOptionTest(unittest.TestCase):
-    """``--subscribe SERVIDOR:FLUXO`` ou só ``FLUXO`` (D38); validado antes de abrir sockets."""
+    """``--subscribe SERVIDOR:FLUXO`` ou só ``FLUXO``; validado antes de abrir sockets."""
 
     def assert_rejected(self, *argv):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

@@ -8,9 +8,9 @@ Baseado em ``ClienteGUI.py`` (código de apoio do livro), com estas diferenças:
   * mede o que acontece na rede: recebidos, perdidos (buracos na sequência),
     atrasados/duplicados descartados e jitter (RFC 3550);
   * aceita imagens inteiras (PT 26) ou fragmentadas, com ou sem paridade
-    (PT 96/97, D44), e conta as estatísticas por imagem e por pacote;
-  * opcionalmente, mostra cada imagem no seu instante de playout (``--playout``,
-    D45) em vez de logo que chega;
+    (PT 96/97), e conta as estatísticas por imagem e por pacote;
+  * opcionalmente, mostra cada imagem no seu instante de playout (``--playout``),
+    em vez de logo que chega;
   * se a emissão mudar (outro SSRC, p.ex. o servidor reiniciou), recomeça a
     contagem da sequência em vez de descartar os pacotes como "atrasados";
   * mostra a imagem diretamente da memória (o exemplo gravava cada imagem em
@@ -284,7 +284,7 @@ class StreamReceiver:
                  listen=True, playout=None, playout_k=4.0):
         self.origin = origin       # servidor de onde se aceitam pacotes (None: nenhum, ainda)
         self.flow = flow
-        self.subscription = None   # nome da subscrição sem servidor fixo (D38), se for o caso
+        self.subscription = None   # nome da subscrição sem servidor fixo, se for o caso
         self.on_frame = on_frame or (lambda frame, rtp: None)
         self.stats = ReceiverStats()
         self._assembler = FrameAssembler()
