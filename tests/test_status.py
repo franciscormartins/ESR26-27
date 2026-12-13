@@ -11,7 +11,7 @@ from ott import status as status_mod
 from ott.node import OverlayNode
 from ott.routing import ACTIVE, INACTIVE, AnnouncementPublisher, RoutingTable, RouteEntry
 from ott.status import StatusWriter
-from ott.streaming.client import StreamStats
+from ott.streaming.client import ReceiverStats, StreamStats
 
 BASE = 47940
 
@@ -140,6 +140,37 @@ class RouteEventsTest(unittest.TestCase):
             snap = w.snapshot()
             self.assertFalse(snap["flows"][0]["stalled"])
         self.assertEqual([e["kind"] for e in w.events], ["fluxo_parou", "fluxo_voltou"])
+
+    def test_flows_carry_packet_recovery_and_playout_fields(self):
+        rx = FakeReceiver()
+        rx.stats = st = ReceiverStats()
+        st.received, st.recovered, st.incomplete, st.mode = 8, 2, 1, "frag+fec"
+        st.display_jitter, st.playout_delay = 0.0015, 0.06
+        st.packets, st.packets_lost = 38, 2
+        st._expected_before = 40
+        flow = writer(receivers={("S", "f"): rx}).snapshot()["flows"][0]
+        self.assertEqual({k: flow[k] for k in ("received", "packets", "packets_lost", "packet_loss_pct",
+                                               "recovered", "incomplete", "display_jitter_ms",
+                                               "playout_ms", "mode")},
+                         {"received": 8, "packets": 38, "packets_lost": 2, "packet_loss_pct": 5.0,
+                          "recovered": 2, "incomplete": 1, "display_jitter_ms": 1.5,
+                          "playout_ms": 60.0, "mode": "frag+fec"})
+        # um recetor sem estes contadores fica com os valores por omissão
+        old = writer(receivers={("S", "f"): FakeReceiver()}).snapshot()["flows"][0]
+        self.assertEqual((old["packets"], old["packet_loss_pct"], old["playout_ms"], old["mode"]),
+                         (0, 0.0, 0.0, "jpeg"))
+
+    def test_receiver_reports_follow_the_contract(self):
+        relay = mock.Mock()
+        relay.latest.return_value = {("f", "C"): {
+            "server_id": "N", "flow": "f", "client": "C", "ssrc": 1, "fraction_lost": 0.125, "lost": 3,
+            "highest_seq": 24, "jitter": 0.0021, "hops": 2, "frames": 20, "t": time.monotonic() - 3}}
+        snap = json.loads(json.dumps(writer(report_relay=relay).snapshot(), allow_nan=False))
+        report, = snap["reports"]
+        self.assertAlmostEqual(report.pop("age_s"), 3.0, delta=0.5)
+        self.assertEqual(report, {"origin": "N", "flow": "f", "client": "C", "loss_pct": 12.5, "lost": 3,
+                                  "jitter_ms": 2.1, "frames": 20, "frames_lost": None, "recovered": None, "hops": 2})
+        self.assertEqual(writer().snapshot()["reports"], [])
 
     def test_a_flow_that_never_started_is_not_reported_as_stalled(self):
         rx = FakeReceiver()

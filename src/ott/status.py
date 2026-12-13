@@ -8,6 +8,9 @@ estes ficheiros sem precisar de rede.
 
 Só lê: usa a API pública do nó e olha para a tabela de rotas sem a alterar. Os eventos de rotas e de fluxos saem de
 comparar fotografias sucessivas, por isso duas mudanças dentro do mesmo intervalo contam como uma só.
+
+``reports`` são os relatórios do recetor (D46) que chegaram a este nó, ou seja, só há no servidor do fluxo: o último
+de cada (fluxo, cliente), com ``age_s`` segundos desde a receção.
 """
 import json
 import logging
@@ -32,10 +35,11 @@ class StatusWriter:
     """Escreve o estado de um nó num ficheiro JSON e mantém os seus eventos recentes."""
 
     def __init__(self, path, node, routing_table, forwarder=None, receivers=None, published=(),
-                 subscriptions=None, interval=1.0, max_events=200, route_tester=None):
+                 subscriptions=None, interval=1.0, max_events=200, route_tester=None, report_relay=None):
         self.path = path
         self.route_tester = route_tester   # RouteTester (Etapa 3), opcional
         self._prev_test_paths = {}
+        self.report_relay = report_relay   # ReportRelay (D46), opcional
         self.node = node
         self.table = routing_table
         self.forwarder = forwarder
@@ -73,6 +77,18 @@ class StatusWriter:
                         "hops": r.hops, "delivered": r.delivered,
                         "forwarded_to": list(r.forwarded_to), "t": round(r.at, 3)})
         return out
+
+    def _reports(self):
+        """Último ``RECEIVER_REPORT`` de cada (fluxo, cliente)."""
+        if self.report_relay is None:
+            return []
+        now = time.monotonic()
+        return [{"origin": r["server_id"], "flow": flow, "client": client,
+                 "loss_pct": round(r["fraction_lost"] * 100, 2), "lost": r["lost"],
+                 "jitter_ms": _num(round(r["jitter"] * 1000, 2)), "frames": r.get("frames"),
+                 "frames_lost": r.get("frames_lost"), "recovered": r.get("recovered"),
+                 "hops": r["hops"], "age_s": round(now - r["t"], 1)}
+                for (flow, client), r in sorted(self.report_relay.latest().items())]
 
     def bind(self, forwarder=None, receivers=None, published=None, subscriptions=None):
         """Liga o que só existe depois do registo no bootstrapper (plano de dados, fluxos)."""
@@ -195,8 +211,20 @@ class StatusWriter:
                           "loss_pct": round(st.loss_ratio() * 100, 2), "jitter_ms": round(st.jitter * 1000, 2),
                           "restarts": st.restarts, "rate": round(rate, 1),
                           "idle_s": round(now - prev["last_rx"], 1), "stalled": prev["stalled"],
-                          "subscription": getattr(rx, "subscription", None)})
+                          "subscription": getattr(rx, "subscription", None),
+                          **self._extra_stats(st)})
         return flows
+
+    @staticmethod
+    def _extra_stats(st):
+        """Campos por pacote, da paridade e do playout (``ReceiverStats``)."""
+        ratio = getattr(st, "packet_loss_ratio", None)
+        return {"packets": getattr(st, "packets", 0), "packets_lost": getattr(st, "packets_lost", 0),
+                "packet_loss_pct": round(ratio() * 100, 2) if ratio else 0.0,
+                "recovered": getattr(st, "recovered", 0), "incomplete": getattr(st, "incomplete", 0),
+                "display_jitter_ms": round(getattr(st, "display_jitter", 0.0) * 1000, 2),
+                "playout_ms": round(getattr(st, "playout_delay", 0.0) * 1000, 2),
+                "mode": getattr(st, "mode", "jpeg")}
 
     def snapshot(self):
         """Devolve o estado atual do nó como dicionário (serializável em JSON)."""
@@ -236,6 +264,7 @@ class StatusWriter:
             "routes": sorted(routes.values(), key=lambda r: (r["origin"], r["flow"])),
             "flows": flows,
             "route_tests": route_tests,
+            "reports": self._reports(),
             "data": data,
             "events": events,
         }

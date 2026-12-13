@@ -39,6 +39,8 @@ class MsgType:
     WITHDRAW = "WITHDRAW"    # nó -> vizinhos: perdeu o caminho para (servidor, fluxo)
     # Etapa 3 - teste de caminhos
     ROUTE_TEST = "ROUTE_TEST"
+    # Extra (D46) - relatório do recetor, do cliente até ao servidor
+    RECEIVER_REPORT = "RECEIVER_REPORT"
 
 
 ALL_TYPES = frozenset(v for k, v in vars(MsgType).items() if not k.startswith("_"))
@@ -58,6 +60,14 @@ def _is_nonnegative_num(v):
 
 def _is_pos_int(v):
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
+def _is_nonnegative_int(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def _is_fraction(v):
+    return _is_num(v) and 0 <= v <= 1
 
 
 def _is_id_list(v):
@@ -97,6 +107,13 @@ REQUIRED = {
     # (o servidor é o primeiro; cada nó junta o seu id antes de reenviar)
     MsgType.ROUTE_TEST: {"server_id": _is_str, "flow": _is_str, "seq": _is_pos_int,
                          "path": _is_path},
+    # D46: perdas por pacote RTP; jitter em segundos; hops conta os nós que o reenviaram
+    MsgType.RECEIVER_REPORT: {
+        "server_id": _is_str, "flow": _is_str, "client": _is_str,
+        "ssrc": _is_nonnegative_int, "fraction_lost": _is_fraction,
+        "lost": _is_nonnegative_int, "highest_seq": _is_nonnegative_int,
+        "jitter": _is_nonnegative_num, "hops": _is_nonnegative_int,
+    },
 }
 
 # campos opcionais em "data": se estiverem presentes, têm de ser válidos
@@ -107,6 +124,10 @@ OPTIONAL = {
     MsgType.DEACTIVATE: {"subscriber_id": _is_str},
     # atraso acumulado desde o servidor (s); ausente = desconhecido (infinito)
     MsgType.ANNOUNCE: {"delay": _is_nonnegative_num},
+    # contagens por imagem (recebidas, perdidas, recuperadas pela paridade)
+    MsgType.RECEIVER_REPORT: {"frames": _is_nonnegative_int,
+                              "frames_lost": _is_nonnegative_int,
+                              "recovered": _is_nonnegative_int},
 }
 
 

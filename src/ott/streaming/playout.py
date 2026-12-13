@@ -1,14 +1,18 @@
 """Buffer de playout do recetor, fixo ou adaptativo (D45).
 
 Segue o atraso de playout da matéria (Kurose & Ross, secção 9.3). Por cada
-pacote recebido estima-se o atraso e o seu desvio médio (EWMA):
+imagem completa (uma observação por imagem, no instante em que chega o último
+pacote necessário: é só aí que pode ser mostrada) estima-se o atraso e o seu desvio médio (EWMA):
 
     d = (1 - alpha) d + alpha (r - t)
     v = (1 - beta) v + beta |r - t - d|
 
-em que ``t`` é o timestamp RTP (em segundos) e ``r`` o instante de chegada. A
+em que ``t`` é o timestamp RTP (em segundos) e ``r`` o instante em que a imagem
+ficou completa. A
 imagem com timestamp ``t`` é mostrada em ``t + offset``, com
-``offset = d + K v`` calculado só no início de um surto e fixo durante ele. O
+``offset = d + max(K v, min_delay)`` calculado só no início de um surto e fixo
+durante ele (a margem mínima, adaptação nossa, cobre o escalonamento das threads
+quando a rede quase não tem jitter e ``K v`` é ínfimo). O
 vídeo não tem os silêncios da voz, por isso (adaptação nossa) um surto novo
 começa no arranque, após ``reset()`` (SSRC novo), após uma pausa de pelo menos
 ``spurt_gap``, ao fim de ``late_resync`` imagens tardias seguidas ou, para o
@@ -40,16 +44,18 @@ class PlayoutBuffer:
 
     ``fixed`` (segundos) escolhe o atraso fixo: ``offset`` é o primeiro
     ``r - t`` mais ``fixed`` e só muda com ``reset()``. Sem ele o atraso é
-    adaptativo. Em ambos os casos ``max_delay`` limita o atraso acrescentado.
+    adaptativo, nunca abaixo de ``min_delay``. Em ambos os casos ``max_delay``
+    limita o atraso acrescentado.
     """
 
     def __init__(self, alpha=0.1, beta=0.1, k=4.0, fixed=None, max_delay=2.0,
-                 spurt_gap=1.0, late_resync=3, spurt_every=5.0):
+                 spurt_gap=1.0, late_resync=3, spurt_every=5.0, min_delay=0.010):
         self.alpha = alpha
         self.beta = beta
         self.k = k
         self.fixed = fixed
         self.max_delay = max_delay
+        self.min_delay = min_delay
         self.spurt_gap = spurt_gap
         self.late_resync = late_resync
         self.spurt_every = spurt_every
@@ -77,7 +83,7 @@ class PlayoutBuffer:
         return len(self._queue)
 
     def observe(self, timestamp, arrival):
-        """Atualiza as estimativas com um pacote recebido."""
+        """Acrescenta uma amostra às estimativas; ``push`` já o faz por cada imagem."""
         sample = arrival - self._unwrap(timestamp) / RTP_CLOCK
         if self._first is None:
             # arrancar em zero levaria imenso a convergir: os relógios diferem
@@ -88,12 +94,11 @@ class PlayoutBuffer:
 
     def push(self, frame_no, timestamp, frame, arrival):
         """Guarda uma imagem; devolve False se já não serve (tardia ou repetida)."""
-        if self._first is None:
-            self.observe(timestamp, arrival)
         ts = self._unwrap(timestamp)
         pos = bisect.bisect_left(self._queue, (ts,))
         if ts == self._played or (pos < len(self._queue) and self._queue[pos][0] == ts):
             return False            # repetida: não conta como tardia
+        self.observe(timestamp, arrival)
 
         if self._newest is None:
             self._start_spurt(ts)
@@ -137,7 +142,7 @@ class PlayoutBuffer:
         self._spurt_ts = ts
         self._review = self.spurt_every
         if self.fixed is None:
-            base, delay = self.d, self.k * self.v
+            base, delay = self.d, max(self.k * self.v, self.min_delay)
         else:
             base, delay = self._first, self.fixed
         self.delay = min(delay, self.max_delay)

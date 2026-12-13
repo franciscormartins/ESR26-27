@@ -112,5 +112,54 @@ class SubscribeOptionTest(unittest.TestCase):
         self.assert_rejected("--subscribe", "filme_c", "--subscribe", "S2:filme_c")
 
 
+class StreamingExtrasOptionTest(unittest.TestCase):
+    """``--fragment``, ``--fec`` (servidor) e ``--playout`` (cliente), validados antes dos sockets."""
+
+    def assert_rejected(self, *argv):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.main(list(argv))
+
+    def parse(self, *argv):
+        return cli.build_parser().parse_args(list(argv))
+
+    def test_everything_is_off_by_default(self):
+        args = self.parse()
+        self.assertEqual((args.fragment, args.fec, args.playout, args.playout_k),
+                         (0, False, None, 4.0))
+
+    def test_values(self):
+        self.assertEqual(self.parse("--fragment").fragment, 1400)
+        self.assertEqual(self.parse("--fragment", "64").fragment, 64)
+        self.assertTrue(self.parse("--fec").fec)
+        self.assertEqual(self.parse("--playout", "adaptive").playout, "adaptive")
+        self.assertEqual(self.parse("--playout", "60").playout, 0.06)
+        self.assertEqual(self.parse("--playout", "2000").playout, 2.0)
+
+    def test_server_options_need_a_published_flow(self):
+        self.assert_rejected("--fragment")
+        self.assert_rejected("--fec", "--subscribe", "S1:filme_a")
+
+    def test_fragment_size_is_validated(self):
+        for value in ("63", "1401", "x"):
+            self.assert_rejected("--publish-flow", "f", "--fragment", value)
+
+    def test_receiver_report_is_validated(self):
+        self.assertEqual(self.parse().receiver_report, 0)
+        self.assertEqual(self.parse("--receiver-report", "2.5").receiver_report, 2.5)
+        self.assert_rejected("--receiver-report", "5")          # sem --subscribe
+        for value in ("-1", "nan", "inf", "x"):
+            with self.subTest(value=value):
+                self.assert_rejected("--subscribe", "S1:filme_a", "--receiver-report", value)
+
+    def test_playout_is_validated(self):
+        self.assert_rejected("--playout", "adaptive")          # sem --subscribe
+        for value in ("0", "-1", "2001", "nan", "inf", "fixo"):
+            with self.subTest(value=value):
+                self.assert_rejected("--subscribe", "S1:filme_a", "--playout", value)
+        for value in ("-1", "nan", "inf"):
+            with self.subTest(k=value):
+                self.assert_rejected("--subscribe", "S1:filme_a", "--playout-k", value)
+
+
 if __name__ == "__main__":
     unittest.main()

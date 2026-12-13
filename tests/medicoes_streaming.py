@@ -1,6 +1,6 @@
 """Medições do streaming em localhost: atraso por salto, jitter, perdas e fragmentação IP.
 
-    PYTHONPATH=src python3 tests/medicoes_streaming.py [FPS]
+    PYTHONPATH=src python3 tests/medicoes_streaming.py [FPS] [--fragment [N]] [--fec]
 
 Não é um teste unitário (o nome não é apanhado pelo ``unittest discover``).
 
@@ -9,13 +9,18 @@ A, em B e em C a pedir o mesmo fluxo. Emite o filme do livro (``progex/movie.Mjp
 uma vez. Como os nós partilham o relógio monotónico, o atraso de cada imagem é a diferença entre a
 hora de chegada e o timestamp RTP escrito pelo servidor. Em localhost não há atraso de rede: o que se
 mede é o que o próprio programa acrescenta em cada salto (receber, consultar a rota, reenviar).
+Com ``--fragment``/``--fec`` o S1 parte cada imagem em vários pacotes (com paridade) e a parte 1 mede
+esse modo.
 
 Parte 2: as imagens do filme têm cerca de 8 KiB e cada uma segue num só datagrama UDP, que o IP parte
 em fragmentos de 1480 bytes (MTU 1500). Perdido um fragmento, perde-se a imagem inteira. A conta usa
-os tamanhos reais das imagens do ficheiro.
+os tamanhos reais das imagens do ficheiro. Acrescenta a mesma previsão para a fragmentação na
+aplicação, sem e com FEC (as contas são as de ``tools/medir_extras.py``).
 
 Escreve no fim as tabelas em Markdown.
 """
+import argparse
+import importlib.util
 import logging
 import math
 import os
@@ -43,6 +48,14 @@ BASE_TCP = 47900
 PORTA_UDP = 47990
 
 
+def medir_extras():
+    """O módulo ``tools/medir_extras.py`` (``tools`` não é um pacote): as previsões de perdas vêm de lá."""
+    spec = importlib.util.spec_from_file_location("medir_extras", os.path.join(RAIZ, "tools", "medir_extras.py"))
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
 def esperar(cond, limite=15.0):
     fim = time.monotonic() + limite
     while time.monotonic() < fim:
@@ -57,7 +70,7 @@ def percentil(valores, p):
     return ordenados[min(len(ordenados) - 1, math.ceil(p / 100 * len(ordenados)) - 1)]
 
 
-def cadeia(fps):
+def cadeia(fps, frag_size=0, fec=False):
     nos, tabelas, fwd, atrasos, recetores = {}, {}, {}, {}, {}
     for i, nid in enumerate(CADEIA):
         no = nos[nid] = OverlayNode(nid, IPS[nid], BASE_TCP + i, keepalive=0.5, dead_after=3.0,
@@ -86,7 +99,8 @@ def cadeia(fps):
         tabelas[nid].activate(nos[nid], "S1", FLUXO)
     esperar(lambda: tabelas["S1"].active_destinations("S1", FLUXO) == ("A",))
     esperar(lambda: tabelas["B"].active_destinations("S1", FLUXO) == ("C",))
-    fonte = StreamSource("S1", FLUXO, FILME, fwd["S1"].send, fps=fps, loop=False).start()
+    fonte = StreamSource("S1", FLUXO, FILME, fwd["S1"].send, fps=fps, loop=False,
+                         frag_size=frag_size, fec=fec).start()
     fonte.join(600)
     time.sleep(1.0)                          # deixar chegar as últimas imagens
     resultado = {"enviadas": fonte.sent, "recetores": recetores, "atrasos": atrasos,
@@ -99,28 +113,10 @@ def cadeia(fps):
     return resultado
 
 
-def imagens_do_filme(caminho):
-    """Tamanhos (bytes) das imagens do ficheiro MJPEG: 5 dígitos com o tamanho e a imagem."""
-    tamanhos = []
-    with open(caminho, "rb") as f:
-        while True:
-            cab = f.read(5)
-            if len(cab) < 5:
-                return tamanhos
-            n = int(cab)
-            f.seek(n, 1)
-            tamanhos.append(n)
-
-
-def fragmentos(tamanho_imagem, origem="S1", fluxo=FLUXO, salto="S1"):
-    """Fragmentos IP de um datagrama com esta imagem (MTU 1500: 1480 B de dados por fragmento)."""
-    cabecalho = 2 + 1 + 1 + len(origem) + 1 + len(fluxo) + 1 + len(salto)
-    return math.ceil((8 + cabecalho + 12 + tamanho_imagem) / 1480)       # 8 = cabeçalho UDP
-
-
-def main(fps):
-    print(f"## Parte 1: cadeia S1-A-B-C, filme completo a {fps:g} imagens/s\n")
-    r = cadeia(fps)
+def main(fps, frag_size=0, fec=False):
+    modo = "um datagrama por imagem" if not (frag_size or fec) else "fragmentado" + (" com FEC" if fec else "")
+    print(f"## Parte 1: cadeia S1-A-B-C, filme completo a {fps:g} imagens/s ({modo})\n")
+    r = cadeia(fps, frag_size, fec)
     print(f"Imagens emitidas pelo S1: {r['enviadas']}\n")
     print("| cliente | saltos | recebidas | perdidas | atraso médio | p95 | máx | jitter (RFC 3550) |")
     print("|---|---|---|---|---|---|---|---|")
@@ -136,18 +132,22 @@ def main(fps):
     for nid, (rx, tx, dp) in r["fwd"].items():
         print(f"- {nid}: {rx} / {tx} / {dp}")
 
-    print("\n## Parte 2: fragmentação IP do filme (MTU 1500)\n")
-    tam = imagens_do_filme(FILME)
-    frag = [fragmentos(t) for t in tam]
-    print(f"{len(tam)} imagens; tamanho médio {statistics.mean(tam) / 1024:.1f} KiB, "
-          f"máximo {max(tam) / 1024:.1f} KiB; fragmentos por imagem: média {statistics.mean(frag):.2f}, "
-          f"mínimo {min(frag)}, máximo {max(frag)}.\n")
-    print("| perda de pacotes IP | imagens perdidas (previsão) |")
-    print("|---|---|")
+    print("\n## Parte 2: perdas de imagens do filme (MTU 1500)\n")
+    extras = medir_extras()
+    k, n = extras.packet_counts(extras.movie_frames(FILME), flow=FLUXO, size=frag_size or extras.DEFAULT_FRAG_SIZE)
+    print(f"{len(k)} imagens; fragmentos IP por datagrama: média {statistics.mean(k):.2f}, mínimo {min(k)}, "
+          f"máximo {max(k)}; fragmentos RTP por imagem: média {statistics.mean(n):.2f}.\n")
+    print("| perda de pacotes IP | imagem inteira num datagrama (previsão) | fragment | fragment+fec |")
+    print("|---|---|---|---|")
     for p in (0.005, 0.01, 0.02, 0.05, 0.10):
-        perdidas = statistics.mean(1 - (1 - p) ** k for k in frag)
-        print(f"| {p:.1%} | {perdidas:.1%} |")
+        t = extras.theory(k, n, p)
+        print(f"| {p:.1%} | {t['base']:.1%} | {t['fragment']:.1%} | {t['fragment+fec']:.1%} |")
 
 
 if __name__ == "__main__":
-    main(float(sys.argv[1]) if len(sys.argv) > 1 else 20.0)
+    ap = argparse.ArgumentParser(description="medições do streaming em localhost")
+    ap.add_argument("fps", nargs="?", type=float, default=20.0)
+    ap.add_argument("--fragment", nargs="?", type=int, default=0, const=1400, metavar="N")
+    ap.add_argument("--fec", action="store_true")
+    args = ap.parse_args()
+    main(args.fps, args.fragment, args.fec)

@@ -75,7 +75,7 @@
   <h1>OTT · painel</h1>
   <label>Cenário <select id="scen"></select></label>
     <button id="open" class="primary">Abrir</button>
-  <span class="badge" id="backend" hidden></span><span class="badge busy" id="busy" hidden></span>
+  <span class="badge" id="backend" hidden></span><span class="badge" id="stream" hidden title="extras de streaming (ottctl up --stream)"></span><span class="badge busy" id="busy" hidden></span>
   <span class="spacer"></span>
   <button id="btn-up" class="primary" disabled>Lançar tudo</button>
   <button id="btn-down" class="danger" disabled>Parar tudo</button>
@@ -274,9 +274,24 @@ function tabNode() {
   const flows = st.flows || [];
   if (flows.length) h += "<h3>Fluxos recebidos</h3><table><tr><th>fluxo</th><th>img/s</th><th>perdidos</th><th>jitter</th><th>estado</th></tr>" + flows.map(f =>
       `<tr><td>${esc(f.origin)}:${esc(f.flow)}</td><td class="num">${fmt(f.rate)}</td><td class="num">${f.lost} (${fmt(f.loss_pct)}%)</td><td class="num">${fmt(f.jitter_ms, 2)} ms</td><td>${f.stalled ? '<b class="ev-bad">parou</b>' : f.active ? "a chegar" : "à espera"}</td></tr>`).join("") + "</table>";
+  h += extrasTable(flows) + reportsTable(st.reports || []);
   if (st.data) h += `<p class="muted">Dados UDP: ${st.data.received} recebidos (${fmt(st.data.received_rate)}/s), ${st.data.forwarded} reencaminhados (${fmt(st.data.forwarded_rate)}/s), ${st.data.dropped} descartados (RPF ${st.data.rpf_dropped}).</p>`;
   if (st.bootstrapper) h += `<p class="muted">Bootstrapper: registados ${esc(st.bootstrapper.join(", ") || "nenhum")}.</p>`;
   return h;
+}
+
+/* Extras de streaming (fragmentação/FEC, playout, relatórios do recetor): só aparecem quando o nó os dá. */
+function hasExtras(f) { return (f.mode && f.mode !== "jpeg") || f.playout_ms > 0; }
+function extrasTable(flows) {
+  const rows = flows.filter(hasExtras);
+  if (!rows.length) return "";
+  return "<h3>Extras de streaming</h3><table><tr><th>fluxo</th><th>modo</th><th>pacotes perdidos</th><th>recuperadas</th><th>incompletas</th><th>playout</th><th>tardias</th><th>jitter apresentação</th></tr>" + rows.map(f =>
+      `<tr><td>${esc(f.origin)}:${esc(f.flow)}</td><td>${esc(f.mode || "–")}</td><td class="num">${f.packets_lost ?? "–"} (${fmt(f.packet_loss_pct)}%)</td><td class="num">${f.recovered ?? "–"}</td><td class="num">${f.incomplete ?? "–"}</td><td class="num">${f.playout_ms > 0 ? fmt(f.playout_ms, 0) + " ms" : "–"}</td><td class="num">${f.late ?? "–"}</td><td class="num">${fmt(f.display_jitter_ms, 2)} ms</td></tr>`).join("") + "</table>";
+}
+function reportsTable(reports) {
+  if (!reports.length) return "";
+  return "<h3>Relatórios do recetor</h3><table><tr><th>fluxo</th><th>cliente</th><th>pacotes perdidos</th><th>jitter</th><th>imagens (perdidas)</th><th>recuperadas</th><th>saltos</th><th>há</th></tr>" + reports.map(r =>
+      `<tr><td>${esc(r.flow)}</td><td>${esc(r.client)}</td><td class="num">${esc(r.lost ?? "–")} (${fmt(r.loss_pct)}%)</td><td class="num">${fmt(r.jitter_ms, 2)} ms</td><td class="num">${esc(r.frames ?? "–")} (${esc(r.frames_lost ?? "–")})</td><td class="num">${esc(r.recovered ?? "–")}</td><td class="num">${esc(r.hops ?? "–")}</td><td class="num">${fmt(r.age_s, 0)} s</td></tr>`).join("") + "</table>";
 }
 
 function tabTests() {
@@ -387,7 +402,7 @@ function updateVideo() {
     const ok = n && n.health === "up" && f && f.active && !f.stalled;
     el.classList.toggle("stalled", !ok);
     el.querySelector(".vstall").textContent = !n || n.health !== "up" ? "nó " + (LABELS[n && n.health] || "parado") : "sem imagens";
-    el.querySelector(".vinfo").innerHTML = f ? `· ${f.stalled ? "✗" : Math.round(f.rate) + " img/s"} · perdas ${fmt(f.loss_pct)}% · jitter ${fmt(f.jitter_ms, 1)} ms` + (fl === undefined ? ` · de <b>${esc(f.origin)}</b>` : "") + (r && r.upstream ? ` · via <b>${esc(r.upstream)}</b>` : "") : "";
+    el.querySelector(".vinfo").innerHTML = f ? `· ${f.stalled ? "✗" : Math.round(f.rate) + " img/s"} · perdas ${fmt(f.loss_pct)}% · jitter ${fmt(f.jitter_ms, 1)} ms` + (f.recovered > 0 ? ` · recuperadas ${esc(f.recovered)}` : "") + (f.playout_ms > 0 ? ` · playout ${fmt(f.playout_ms, 0)} ms` : "") + (fl === undefined ? ` · de <b>${esc(f.origin)}</b>` : "") + (r && r.upstream ? ` · via <b>${esc(r.upstream)}</b>` : "") : "";
   });
 }
 /* Caminhos: o que cada ROUTE_TEST mediu (servidor → nós → cliente), com os obstáculos que se podem pôr em cada troço. */
@@ -537,6 +552,7 @@ function renderHeader() {
   if (sel.dataset.opts !== names) { sel.innerHTML = (S.scenarios || []).map(s => `<option value="${esc(s.name)}">${esc(s.name)} (${s.nodes} nós${s.core_session ? ", CORE sessão " + s.core_session : ""})</option>`).join(""); sel.dataset.opts = names; if (S.scenario) sel.value = S.scenario; }
   if (S.scenario && sel.dataset.cur !== S.scenario) { sel.value = S.scenario; sel.dataset.cur = S.scenario }
   $("backend").hidden = !S.scenario; $("backend").textContent = S.scenario ? S.backend : "";
+  $("stream").hidden = !S.stream; $("stream").textContent = S.stream || "";
   $("busy").hidden = !S.busy; $("busy").textContent = S.busy || "";
   $("clock").textContent = S.time ? new Date(S.time * 1000).toLocaleTimeString("pt-PT") : "";
   $("btn-up").disabled = $("btn-down").disabled = !S.scenario || !!S.busy;

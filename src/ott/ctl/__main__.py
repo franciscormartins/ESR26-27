@@ -3,6 +3,7 @@
     ottctl list
     ottctl up cenario4 --backend local          # todos os nós nesta máquina
     ottctl up cenario4 --backend core           # nós de uma sessão do CORE já aberta (Start)
+    ottctl up cenario2 --backend core --stream fragment,fec,playout=adaptive,rr=5   # extras de streaming
     ottctl status cenario4 | routes cenario4 C1 | events cenario4
     ottctl kill|stop|freeze|thaw|start cenario4 S1
     ottctl netem cenario4 r4 eth1 --delay 30ms --jitter 10ms --loss 2     # só no CORE
@@ -12,7 +13,7 @@ import argparse
 import sys
 import time
 
-from .backend import BackendError
+from .backend import STREAM_HELP, BackendError, parse_stream
 from .control import Orchestrator, build
 from .plan import PlanError, available
 from .report import render_events, render_routes, render_status
@@ -29,6 +30,9 @@ def parser():
     up.add_argument("--session", type=int, help="sessão do CORE (por omissão a mais recente com os nós do cenário)")
     up.add_argument("--spare", action="store_true", help="lança também os nós suplentes")
     up.add_argument("--only", help="só estes nós (separados por vírgulas)")
+    up.add_argument("--stream", metavar="OPÇÕES",
+                    help=f"extras de streaming: {STREAM_HELP} (mantêm-se nos relançamentos; sem --only, "
+                         "omitir desliga-os)")
     up.add_argument("--verbose", action="store_true", help="logs detalhados nos nós (-v)")
     up.add_argument("--port", type=int, default=5000, help="porta TCP (modo local)")
     up.add_argument("--data-port", type=int, default=6000, help="porta UDP (modo local)")
@@ -117,7 +121,9 @@ def run(args):
     if args.cmd == "up":
         orch = build(args.scenario, args.backend, args.session, args.port, args.data_port, args.dir)
         only = set(args.only.split(",")) if args.only else None
-        ids = orch.up(only=only, spare=args.spare, verbose=args.verbose)
+        # com --only e sem --stream mantêm-se os extras dos nós que já estão a correr
+        stream = parse_stream(args.stream) if args.stream is not None else (None if only else {})
+        ids = orch.up(only=only, spare=args.spare, verbose=args.verbose, stream=stream)
         print(f"{orch.plan.name}: {len(ids)} nós lançados ({orch.backend.name}); estado e logs em {orch.rundir}")
         time.sleep(2.5)
         print(render_status(orch.state()))

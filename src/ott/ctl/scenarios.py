@@ -274,6 +274,18 @@ def _loss_note(crossings):
     return text + f"; o vídeo atravessa a ligação com perdas {times}, logo esperado ≈ 1 − 0,9^{n} ≈ {100 * (1 - 0.9 ** n):.0f} %"
 
 
+def _loss_expectation(ctx, expect, crossed):
+    """Intervalo esperado e nota para os testes de perdas, conforme os extras de streaming com que o cenário corre."""
+    stream = ctx.orch.backend.stream
+    if stream.get("fec"):   # o limite inferior do caso sem extras já não vale: a paridade refaz um fragmento perdido
+        return (0, expect[1]), (f"com FEC (--stream fec) só se perde a imagem a que faltem dois ou mais fragmentos, por "
+                                f"isso espera-se muito menos do que sem extras; travessias da ligação: {crossed or '?'}")
+    if "fragment" in stream:
+        return expect, (f"com --stream fragment cada fragmento vai no seu datagrama, mas basta perder um para perder a "
+                        f"imagem, como na fragmentação IP; travessias da ligação: {crossed or '?'}")
+    return expect, _loss_note(crossed)
+
+
 TESTS = []
 
 
@@ -751,8 +763,9 @@ def n4(ctx):
     f1 = flow(st, client, key)
     got, lost = f1["received"] - f0["received"], f1["lost"] - f0["lost"]
     pct = 100 * lost / max(1, got + lost)
-    ctx.measure(f"imagens perdidas no {client} ({key}) com 10 % de perdas de pacotes", pct, "%", expect=(15, 85))
-    ctx.note(_loss_note(crossed))
+    expect, note = _loss_expectation(ctx, (15, 85), crossed)
+    ctx.measure(f"imagens perdidas no {client} ({key}) com 10 % de perdas de pacotes", pct, "%", expect=expect)
+    ctx.note(note)
     ctx.check("o overlay não dá o vizinho por caído (o controlo TCP aguenta)", b in neighbors(st, a) or a in neighbors(st, b))
 
 
@@ -975,8 +988,9 @@ def b3(ctx):
     f1 = flow(st, "C1", "S1:filme_a")
     got, lost = f1["received"] - f0["received"], f1["lost"] - f0["lost"]
     pct = 100 * lost / max(1, got + lost)
-    ctx.measure("imagens perdidas no C1 (S1:filme_a) com 10 % de perdas de pacotes", pct, "%", expect=(15, 80))
-    ctx.note(_loss_note(crossed))
+    expect, note = _loss_expectation(ctx, (15, 80), crossed)
+    ctx.measure("imagens perdidas no C1 (S1:filme_a) com 10 % de perdas de pacotes", pct, "%", expect=expect)
+    ctx.note(note)
     ctx.check("o overlay não dá a ligação por caída (o controlo TCP aguenta)", "S1" in neighbors(st, "C1"))
 
 

@@ -5,7 +5,8 @@ import tempfile
 import time
 import unittest
 
-from ott.ctl.backend import BackendError, CoreBackend, LocalBackend, netem_command
+from ott.ctl.backend import (BackendError, CoreBackend, LocalBackend, check_stream, netem_command,
+                             parse_stream, stream_text)
 from ott.ctl.control import Orchestrator, build
 from ott.ctl.plan import PlanError, available, load_plan
 from tests.support_ctl import write_mini
@@ -93,6 +94,45 @@ class NetemTest(unittest.TestCase):
                 netem_command(**kwargs)
 
 
+class StreamOptionsTest(unittest.TestCase):
+    ALL = {"fragment": 1400, "fec": True, "playout": "adaptive", "rr": 5}
+
+    def test_parses_and_formats_the_stream_option(self):
+        self.assertEqual(parse_stream("fragment,fec,playout=adaptive,rr=5"), self.ALL)
+        self.assertEqual(parse_stream("fragment=700, playout=2000"), {"fragment": 700, "playout": 2000})
+        self.assertEqual(parse_stream("playout=60.5,rr=0.5"), {"playout": 60.5, "rr": 0.5})
+        self.assertEqual(parse_stream(""), {})
+        self.assertEqual(parse_stream("rr=0"), {})
+        self.assertEqual(parse_stream(stream_text(self.ALL)), self.ALL)
+
+    def test_rejects_invalid_options(self):
+        for text in ("fragment=63", "fragment=1401", "fragment=x", "fec=1", "playout", "playout=2001", "playout=0",
+                     "playout=-1", "playout=nan", "rr", "rr=-1", "rr=inf", "outra", "fec,fec",
+                     "playout=adaptive; reboot"):
+            with self.subTest(text=text), self.assertRaises(BackendError):
+                parse_stream(text)
+        with self.assertRaises(BackendError):
+            check_stream(["fec"])
+
+    def test_options_are_applied_by_role(self):
+        plan = load_plan("cenario2")
+        be = LocalBackend(plan)
+        be.rundir = tempfile.mkdtemp()
+        nodes = ("S1", "O1", "C1")
+        plain = {n: be.argv(plan.nodes[n], "/tmp/x.json") for n in nodes}
+        be.stream = dict(self.ALL)
+        argv = {n: be.argv(plan.nodes[n], "/tmp/x.json") for n in nodes}
+        self.assertEqual(argv["O1"], plain["O1"])
+        self.assertEqual(argv["S1"][argv["S1"].index("--fragment") + 1], "1400")
+        self.assertIn("--fec", argv["S1"])
+        self.assertNotIn("--playout", argv["S1"])
+        self.assertEqual(argv["C1"][argv["C1"].index("--playout") + 1], "adaptive")
+        self.assertEqual(argv["C1"][argv["C1"].index("--receiver-report") + 1], "5")
+        self.assertNotIn("--fec", argv["C1"])
+        for flag in ("--fragment", "--fec", "--playout", "--receiver-report"):
+            self.assertFalse(any(flag in a for a in plain.values()), flag)
+
+
 class FakeRunner:
     def __init__(self, rc=0):
         self.calls, self.rc = [], rc
@@ -160,6 +200,33 @@ class CoreBackendTest(unittest.TestCase):
         self.assertNotIn("O5", order)                         # o suplente só com spare=True
         orch2 = Orchestrator(self.plan, self.backend(FakeRunner()), tempfile.mkdtemp(prefix="ottctl-"))
         self.assertIn("O5", orch2.up(spare=True, settle=0))
+
+    def test_stream_options_are_persisted_and_survive_relaunches(self):
+        rundir = tempfile.mkdtemp(prefix="ottctl-")
+        runner = FakeRunner()
+        orch = Orchestrator(self.plan, self.backend(runner), rundir)
+        stale = Orchestrator(self.plan, self.backend(FakeRunner()), rundir)   # ex.: um painel já aberto
+        orch.up(settle=0, stream={"fec": True, "playout": "adaptive"})
+        self.assertEqual(orch.load()["stream"], {"fec": True, "playout": "adaptive"})
+        stale.record("outra ação")
+        stale.save()                                        # não apaga as opções
+        self.assertEqual(stale.load()["stream"], {"fec": True, "playout": "adaptive"})
+        for who in (orch, stale):
+            runner_ = who.backend.run
+            del runner_.calls[:]
+            who.start(["C1", "S1"])
+            client, server = (c[-1] for c in runner_.calls)
+            self.assertIn("--playout adaptive", client)
+            self.assertIn("--fec", server)
+        self.assertEqual(stale.state()["stream"], "fec,playout=adaptive")
+        orch.up(settle=0)                                   # None: mantém as do último up
+        self.assertEqual(orch.load()["stream"], {"fec": True, "playout": "adaptive"})
+        del runner.calls[:]
+        orch.up(settle=0, stream={})
+        self.assertEqual(orch.load()["stream"], {})
+        self.assertFalse(any("--fec" in c[-1] or "--playout" in c[-1] for c in runner.calls))
+        with self.assertRaises(BackendError):
+            orch.up(settle=0, stream={"fec": True, "playout": 9999})
 
     def test_link_netem_is_applied_on_both_ends_and_validated(self):
         runner = FakeRunner()

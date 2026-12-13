@@ -9,11 +9,15 @@ import unittest
 
 import os
 
+from ott.feedback import ReceiverReporter, ReportRelay
 from ott.forwarding import OverlayForwarder
 from ott.node import OverlayNode
 from ott.protocol import MsgType
 from ott.routing import ACTIVE, INACTIVE, AnnouncementPublisher, RoutingTable
+from ott.status import StatusWriter
 from ott.streaming.client import StreamReceiver
+from ott.streaming.fragment import parse_fragment
+from ott.streaming.rtp import RtpPacket
 from ott.streaming.server import StreamSource
 
 from tests.test_streaming import write_mjpeg
@@ -256,6 +260,102 @@ class DataPlaneIntegrationTest(unittest.TestCase):
         time.sleep(0.2)
         self.assertEqual(server.forwarded, 2 * FRAMES)
         self.assertEqual(relay.received, 2 * FRAMES)
+
+
+def free_udp_port(host):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((host, 0))
+        return sock.getsockname()[1]
+
+
+@unittest.skipUnless(loopback_aliases_available(*DATA_HOSTS.values()),
+                     "requer endereços de loopback 127.0.0.2-4")
+class FecIntegrationTest(unittest.TestCase):
+    """S1 - A - C com o vídeo fragmentado e o A a perder um fragmento de cada imagem."""
+
+    HOSTS = {"S1": "127.0.0.2", "A": "127.0.0.1", "C": "127.0.0.3"}
+
+    def setUp(self):
+        self.nodes, self.tables, self.forwarders, self.relays = {}, {}, {}, {}
+        self.images = [bytes([i]) * 1000 for i in range(FRAMES)]     # 4 fragmentos de 256
+        self.video = write_mjpeg(self.images)
+        port = free_udp_port("127.0.0.1")
+        for offset, (nid, host) in enumerate(self.HOSTS.items()):
+            node = self.nodes[nid] = make_node(nid, BASE + 20 + offset, host)
+            self.tables[nid] = RoutingTable().attach(node)
+            self.relays[nid] = ReportRelay(node, self.tables[nid]).attach()
+            node.start()
+            self.forwarders[nid] = OverlayForwarder(node, self.tables[nid], port=port,
+                                                    bind=host).start()
+        self.frames = []
+        self.receiver = StreamReceiver("S1", FLOW, listen=False,
+                                       on_frame=lambda f, rtp: self.frames.append(f))
+        self.forwarders["C"].set_local_receiver("S1", FLOW, self.receiver)
+        self.nodes["A"].add_targets({("127.0.0.2", BASE + 20): "S1",
+                                     ("127.0.0.3", BASE + 22): "C"})
+        self.assertTrue(wait_for(lambda: self.nodes["A"].neighbor_ids() == ["C", "S1"]))
+        self.publisher = AnnouncementPublisher(
+            self.nodes["S1"], [FLOW], interval=0.3, routing_table=self.tables["S1"]).start()
+        self.assertTrue(wait_for(lambda: self.tables["C"].get("S1", FLOW) is not None))
+        self.assertTrue(self.tables["C"].activate(self.nodes["C"], "S1", FLOW))
+        self.assertTrue(wait_for(
+            lambda: self.tables["S1"].active_destinations("S1", FLOW) == ("A",)))
+
+        relay = self.forwarders["A"]
+        forward = relay._forward
+
+        def lossy(origin, flow, rtp, incoming):
+            if parse_fragment(RtpPacket.decode(rtp).payload)[1] == 1:
+                return 0                                 # perde-se o 2.º fragmento
+            return forward(origin, flow, rtp, incoming)
+        relay._forward = lossy
+
+    def tearDown(self):
+        self.publisher.stop()
+        for forwarder in self.forwarders.values():
+            forwarder.stop()
+        for node in self.nodes.values():
+            node.stop()
+        os.unlink(self.video)
+
+    def stream(self, fec):
+        source = StreamSource("S1", FLOW, self.video, self.forwarders["S1"].send,
+                              fps=200, loop=False, frag_size=256, fec=fec)
+        source.start().join(5)
+        self.assertFalse(source.is_alive())
+        return source
+
+    def test_receiver_report_reaches_the_server_status(self):
+        self.stream(fec=True)
+        stats = self.receiver.stats
+        self.assertTrue(wait_for(lambda: stats.received == FRAMES))
+        reporter = ReceiverReporter(self.nodes["C"], self.tables["C"],
+                                    {("S1", FLOW): self.receiver})
+        self.assertEqual(reporter.report_once(), 1)
+        self.assertTrue(wait_for(lambda: self.relays["S1"].latest()))
+        server = StatusWriter(os.devnull, self.nodes["S1"], self.tables["S1"],
+                              report_relay=self.relays["S1"])
+        report, = server.snapshot()["reports"]
+        self.assertEqual({k: report[k] for k in ("origin", "flow", "client", "lost", "frames",
+                                                 "frames_lost", "recovered", "hops")},
+                         {"origin": "S1", "flow": FLOW, "client": "C", "lost": FRAMES,
+                          "frames": FRAMES, "frames_lost": 0, "recovered": FRAMES, "hops": 2})
+        self.assertAlmostEqual(report["loss_pct"], 20.0)       # 1 pacote em cada 5
+        self.assertEqual([self.relays[n].dropped for n in ("S1", "A", "C")], [0, 0, 0])
+
+    def test_parity_repairs_what_the_overlay_lost(self):
+        source = self.stream(fec=True)
+        self.assertEqual((source.sent, source.packets_sent), (FRAMES, 5 * FRAMES))
+        stats = self.receiver.stats
+        self.assertTrue(wait_for(lambda: stats.received == FRAMES))
+        self.assertEqual(self.frames, self.images)
+        self.assertEqual((stats.lost, stats.recovered, stats.packets_lost, stats.mode),
+                         (0, FRAMES, FRAMES, "frag+fec"))
+        # sem paridade (outra emissão) a mesma perda leva as imagens todas
+        source = self.stream(fec=False)
+        self.assertEqual(source.packets_sent, 4 * FRAMES)
+        self.assertTrue(wait_for(lambda: stats.packets == 7 * FRAMES))
+        self.assertEqual((stats.received, stats.restarts, stats.mode), (FRAMES, 1, "frag"))
 
 
 if __name__ == "__main__":

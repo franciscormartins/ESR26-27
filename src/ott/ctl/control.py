@@ -5,7 +5,8 @@ import tempfile
 import threading
 import time
 
-from .backend import BackendError, CoreBackend, LocalBackend, netem_command
+from .backend import (BackendError, CoreBackend, LocalBackend, check_stream, netem_command,
+                      stream_text)
 from ..subscriptions import parse_subscription
 from .plan import load_plan, underlay_of
 
@@ -44,9 +45,13 @@ class Orchestrator:
     def state_path(self):
         return os.path.join(self.rundir, "state.json")
 
-    def save(self, started=None):
+    def save(self, started=None, stream=None):
+        previous = self.load()
+        # os extras de streaming só mudam no ``up``: um processo que abriu o cenário antes não os pode apagar
+        if stream is None:
+            stream = previous.get("stream", self.backend.stream)
         meta = {"scenario": self.plan.name, "backend": self.backend.name, "verbose": self.verbose, "flags": self.flags,
-                "pids": getattr(self.backend, "pids", {}), "started": started or self.load().get("started"),
+                "pids": getattr(self.backend, "pids", {}), "started": started or previous.get("started"), "stream": stream,
                 "actions": self.actions[-200:], "net": self.net_effects, "subs": self.sub_override,
                 "hops": self.hop_links}
         if isinstance(self.backend, CoreBackend):
@@ -65,6 +70,12 @@ class Orchestrator:
         except (OSError, ValueError):
             return {}
 
+    def _sync_stream(self):
+        """Usa os extras guardados no último ``up`` (que pode ter sido noutro processo)."""
+        meta = self.load()
+        if "stream" in meta:
+            self.backend.stream = check_stream(meta["stream"])
+
     @classmethod
     def attach(cls, scenario, rundir=None, runner=None):
         """Liga-se a um cenário já lançado (por outro processo), com o modo guardado em ``state.json``."""
@@ -81,6 +92,7 @@ class Orchestrator:
             backend = LocalBackend(plan, meta.get("port", 5000), meta.get("data_port", 6000))
             backend.rundir = rundir
             backend.adopt(meta.get("pids", {}))
+        backend.stream = check_stream(meta.get("stream") or {})
         orch = cls(plan, backend, rundir, meta.get("verbose", False))
         orch.flags = meta.get("flags", {})
         orch.actions = meta.get("actions", [])
@@ -100,8 +112,14 @@ class Orchestrator:
 
     # -- ciclo de vida -------------------------------------------------
 
-    def up(self, only=None, spare=False, verbose=None, settle=0.8):
-        """Arranca os nós do plano: primeiro os servidores, depois os outros. Devolve os ids lançados."""
+    def up(self, only=None, spare=False, verbose=None, settle=0.8, stream=None):
+        """Arranca os nós do plano: primeiro os servidores, depois os outros. Devolve os ids lançados.
+
+        ``stream`` são os extras de streaming (``{}`` = nenhum; ``None`` = os do último ``up``); ficam no
+        ``state.json`` e os relançamentos de um nó mantêm-nos.
+        """
+        if stream is not None:
+            stream = check_stream(stream)
         with self._lock:
             if verbose is not None:
                 self.verbose = verbose
@@ -117,6 +135,11 @@ class Orchestrator:
                 if running:   # antes de apagar logs e estado: senão perdiam-se os pids dos que estão vivos
                     raise BackendError(f"já a correr: {', '.join(running)} "
                                        f"(usa primeiro: ottctl down {self.plan.name})")
+            if stream is None:
+                self._sync_stream()
+            else:
+                self.backend.stream = stream
+                self.save(stream=stream)
             for spec in chosen:   # começa de limpo: estado e logs antigos enganariam
                 self.flags.pop(spec.id, None)
                 for path in (self.status_path(spec.id), self.log_path(spec.id)):
@@ -149,6 +172,7 @@ class Orchestrator:
                     os.remove(os.path.join(frames, name))
                 except OSError:
                     pass
+        self._sync_stream()
         argv = self.backend.argv(spec, self.status_path(spec.id), self.verbose, extra=extra, bootstrap=bootstrap)
         self.backend.start(spec, argv, self.log_path(spec.id))
         self.flags.pop(spec.id, None)
@@ -592,7 +616,8 @@ class Orchestrator:
                 "actions": meta.get("actions", self.actions)[-100:], "net": list(meta.get("net", self.net_effects).values()),
                 "can_network": isinstance(self.backend, CoreBackend), "paths": paths, "route_test": interval,
                 "videos": videos, "publishers": {f: self.plan.publishers_of(f) for f in videos},
-                "options": self.subscription_options(), "subs_changed": sorted(self.sub_override)}
+                "options": self.subscription_options(), "subs_changed": sorted(self.sub_override),
+                "stream": stream_text(meta.get("stream", self.backend.stream))}
 
 
 def build(scenario, backend="local", session=None, port=5000, data_port=6000, rundir=None, runner=None):

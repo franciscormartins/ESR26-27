@@ -16,6 +16,13 @@ Opções úteis nos testes:
   --subscribe S:F     subscreve o fluxo F do servidor S (repetível)
   --subscribe F       subscreve o fluxo F de qualquer servidor que o publique: escolhe o mais perto
                       e passa para outro se esse deixar de ter caminho (D38)
+  --fragment [N]      o servidor parte cada imagem em fragmentos de N bytes (64 a 1400; default 1400)
+  --fec               o servidor junta um pacote de paridade XOR a cada imagem (implica --fragment)
+  --playout adaptive|MS  o cliente mostra cada imagem no seu instante de playout (atraso adaptativo ou fixo,
+                      até 2000 ms), em vez de logo que chega
+  --playout-k K       desvios usados no atraso adaptativo (default 4)
+  --receiver-report S o cliente envia ao servidor, pelo caminho inverso, um relatório de cada fluxo recebido
+                      a cada S s (D46; default 0 = não enviar; todos os nós o reencaminham)
   --gui               mostra o vídeo da primeira subscrição numa janela
   --live [S]          bloco fixo na consola, redesenhado a cada S s (default 2): por fluxo,
                       pacotes recebidos e perdidos, vizinho de onde vêm (saltos), destinos e trocas
@@ -36,6 +43,7 @@ import sys
 import threading
 
 from .bootstrapper import BootstrapService
+from .feedback import ReceiverReporter, ReportRelay
 from .forwarding import OverlayForwarder
 from .live import LiveConsole, LiveView, TrafficView
 from .node import OverlayNode
@@ -43,9 +51,10 @@ from .protocol import DEFAULT_PORT
 from .routetest import RouteTester
 from .routing import AnnouncementPublisher, RoutingTable
 from .status import StatusWriter
-from .streaming.client import FrameSaver, StreamReceiver, run_gui
+from .streaming.client import FrameSaver, StreamReceiver, parse_playout, run_gui
 from .subscriptions import SubscriptionManager, parse_subscription
-from .streaming.server import DATA_PORT, StreamSource
+from .streaming.fragment import DEFAULT_FRAG_SIZE
+from .streaming.server import DATA_PORT, StreamSource, parse_frag_size
 
 
 def parse_addr(text):
@@ -90,6 +99,17 @@ def build_parser():
         "progex", "movie.Mjpeg"), help="vídeo MJPEG publicado (default: progex/movie.Mjpeg)")
     p.add_argument("--fps", type=float, default=20.0,
                    help="imagens por segundo para cada fluxo publicado")
+    p.add_argument("--fragment", nargs="?", type=parse_frag_size, const=DEFAULT_FRAG_SIZE,
+                   default=0, metavar="N",
+                   help="partir cada imagem publicada em fragmentos de N bytes (64 a 1400; default 1400)")
+    p.add_argument("--fec", action="store_true",
+                   help="juntar paridade XOR a cada imagem publicada (implica --fragment)")
+    p.add_argument("--playout", type=parse_playout, metavar="adaptive|MS",
+                   help="buffer de playout nas subscrições: atraso adaptativo ou fixo em ms (até 2000)")
+    p.add_argument("--playout-k", type=float, default=4.0, metavar="K",
+                   help="desvios usados no atraso adaptativo (default: 4)")
+    p.add_argument("--receiver-report", type=float, default=0, metavar="S",
+                   help="enviar ao servidor um relatório de cada subscrição a cada S segundos (0 = não enviar)")
     p.add_argument("--data-port", type=int, default=DATA_PORT,
                    help="porta UDP do plano de dados (default: 6000)")
     p.add_argument("--gui", action="store_true",
@@ -163,6 +183,16 @@ def main(argv=None):
             raise SystemExit(f"--subscribe: {e}")
     if args.gui and not subscriptions:
         raise SystemExit("--gui precisa de pelo menos uma --subscribe")
+    if (args.fragment or args.fec) and not published:
+        raise SystemExit("--fragment e --fec só servem num servidor (precisam de --publish-flow)")
+    if args.playout is not None and not subscriptions:
+        raise SystemExit("--playout precisa de pelo menos uma --subscribe")
+    if not math.isfinite(args.playout_k) or args.playout_k < 0:
+        raise SystemExit("--playout-k tem de ser finito e maior ou igual a zero")
+    if not math.isfinite(args.receiver_report) or args.receiver_report < 0:
+        raise SystemExit("--receiver-report tem de ser finito e maior ou igual a zero")
+    if args.receiver_report and not subscriptions:
+        raise SystemExit("--receiver-report precisa de pelo menos uma --subscribe")
     for i, (server, flow) in enumerate(subscriptions):
         for other, other_flow in subscriptions[:i]:
             if flow == other_flow and (server is None or other is None or server == other):
@@ -208,6 +238,7 @@ def main(argv=None):
     routing_table = RoutingTable(route_ttl=route_ttl)
     routing_table.attach(node)
     route_tester = RouteTester(node, routing_table).attach()
+    report_relay = ReportRelay(node, routing_table).attach()   # reencaminha mesmo sem --receiver-report
     publisher = (AnnouncementPublisher(node, [flow for flow, _ in published],
                                        args.announce_interval,
                                        routing_table=routing_table)
@@ -216,7 +247,7 @@ def main(argv=None):
     status = None
     if args.status_file:   # logo ao arrancar: um nó à espera do bootstrapper também aparece no painel
         status = StatusWriter(args.status_file, node, routing_table, interval=args.status_interval,
-                              route_tester=route_tester)
+                              route_tester=route_tester, report_relay=report_relay)
         status.phase = "a registar" if args.bootstrapper else "a correr"
         status.start()
 
@@ -249,8 +280,9 @@ def main(argv=None):
         frame = f"{server or 'any'}_{flow}.jpg"   # 'any': subscrição sem servidor fixo
         receiver = StreamReceiver(server, flow, port=args.data_port, listen=False,
                                   on_frame=FrameSaver(os.path.join(args.frame_dir, frame))
-                                  if args.frame_dir else None)
-        manager.add(server, flow, receiver)
+                                  if args.frame_dir else None,
+                                  playout=args.playout, playout_k=args.playout_k)
+        manager.add(server, flow, receiver.start())   # só arranca a thread de playout
 
     if publisher:
         publisher.start()
@@ -258,12 +290,17 @@ def main(argv=None):
         route_tester.start([flow for flow, _ in published], args.route_test)
 
     sources = [StreamSource(node.id, flow, video, forwarder.send,
-                            fps=args.fps, loop=True).start()
+                            fps=args.fps, loop=True,
+                            frag_size=args.fragment, fec=args.fec).start()
                for flow, video in published]
     manager.start()
     if status is not None:
         status.bind(forwarder, manager.receivers, args.publish_flow, manager.state)
         status.phase = "a correr"
+    reporter = None
+    if args.receiver_report:
+        reporter = ReceiverReporter(node, routing_table, manager.receivers, interval=args.receiver_report,
+                                    client_id=args.subscriber_id).start()
 
     live = None
     if args.live is not None:
@@ -304,6 +341,8 @@ def main(argv=None):
             live.stop()
         if status is not None:
             status.stop()
+        if reporter is not None:
+            reporter.stop()
         for source in sources:
             source.stop()
         for source in sources:

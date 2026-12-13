@@ -13,6 +13,31 @@ def _fmt(rows, headers):
     return "\n".join(out)
 
 
+def _flow_text(f):
+    """Um fluxo recebido; os extras (FEC, playout) só aparecem quando o nó os dá."""
+    text = f"{f['origin']}:{f['flow']} {f['rate']:.0f}/s" + (f" perd {f['loss_pct']}%" if f["lost"] else "")
+    if f.get("recovered"):
+        text += f" recup {f['recovered']}"
+    if f.get("playout_ms"):
+        text += f" playout {f['playout_ms']:.0f} ms (tard {f.get('late', 0)})"
+    return text + (" PAROU" if f["stalled"] else "")
+
+
+def _render_reports(state):
+    """Relatórios do recetor que chegaram a cada servidor (vazio se não houver)."""
+    rows = []
+    for nid in sorted(state["nodes"]):
+        for r in (state["nodes"][nid]["status"] or {}).get("reports") or []:
+            rows.append([nid, r.get("flow", "-"), r.get("client", "-")] +
+                        ["-" if r.get(k) is None else r[k] for k in
+                         ("loss_pct", "lost", "jitter_ms", "frames", "frames_lost", "recovered", "hops", "age_s")])
+    if not rows:
+        return ""
+    return "\n\nRelatórios do recetor\n" + _fmt(rows, ["servidor", "fluxo", "cliente", "perdas %", "pacotes perd.",
+                                                         "jitter ms", "imagens", "imag. perd.", "recup.", "saltos",
+                                                         "há s"])
+
+
 def render_status(state):
     """Uma linha por nó: estado, vizinhos com RTT, rotas ativas e fluxos."""
     rows = []
@@ -23,12 +48,14 @@ def render_status(state):
                          for x in st.get("neighbors", []))
         routes = ", ".join(f"{r['origin']}:{r['flow']}←{r['upstream'] or 'origem'}"
                            for r in st.get("routes", []) if r["state"] == "ativa")
-        flows = ", ".join(f"{f['origin']}:{f['flow']} {f['rate']:.0f}/s" + (f" perd {f['loss_pct']}%" if f["lost"] else "")
-                          + (" PAROU" if f["stalled"] else "") for f in st.get("flows", []) if f["active"])
+        flows = ", ".join(_flow_text(f) for f in st.get("flows", []) if f["active"])
         rows.append([nid, n["core"] if n["core"] != nid else "", n["role"], HEALTH.get(n["health"], n["health"]),
                      neigh or "-", routes or "-", flows or "-"])
     head = f"{state['scenario']} ({state['backend']})  {time.strftime('%H:%M:%S', time.localtime(state['time']))}"
-    return head + "\n" + _fmt(rows, ["nó", "core", "papel", "estado", "vizinhos (RTT ms)", "rotas ativas", "fluxos recebidos"])
+    if state.get("stream"):
+        head += f"  extras: {state['stream']}"
+    return (head + "\n" + _fmt(rows, ["nó", "core", "papel", "estado", "vizinhos (RTT ms)", "rotas ativas", "fluxos recebidos"])
+            + _render_reports(state))
 
 
 def render_routes(node_id, status):

@@ -1,4 +1,8 @@
 """Verificador de cenários, demonstração guiada, acompanhamento de efeitos de rede e novos eventos do estado."""
+import importlib.util
+import io
+import json
+import os
 import tempfile
 import unittest
 from unittest import mock
@@ -7,7 +11,7 @@ from ott import status as status_mod
 from ott.ctl import scenarios
 from ott.ctl.backend import LocalBackend
 from ott.ctl.control import Orchestrator
-from ott.ctl.plan import load_plan
+from ott.ctl.plan import ROOT, load_plan
 from ott.ctl.scenarios import Ctx, _loss_note
 from ott.ctl.web import Controller
 from tests.support_ctl import write_mini
@@ -108,6 +112,165 @@ class LossCrossingsTest(unittest.TestCase):
         self.assertIn("2 vezes, logo esperado ≈ 1 − 0,9^12 ≈ 72 %", _loss_note(2))
         self.assertIn("1 vez, logo esperado ≈ 1 − 0,9^6 ≈ 47 %", _loss_note(1))
         self.assertIn("não foi possível contá-las", _loss_note(0))
+
+
+class LossExpectationTest(unittest.TestCase):
+    def test_only_fec_lowers_the_expected_losses(self):
+        class Orch:
+            plan = load_plan("cenario2")
+            backend = LocalBackend(plan)
+        ctx = Ctx(Orch())
+        self.assertEqual(scenarios._loss_expectation(ctx, (15, 85), 1), ((15, 85), _loss_note(1)))
+        ctx.orch.backend.stream = {"fragment": 1400}
+        expect, note = scenarios._loss_expectation(ctx, (15, 85), 1)
+        self.assertEqual(expect, (15, 85))
+        self.assertIn("fragment", note)
+        ctx.orch.backend.stream = {"fec": True}
+        expect, note = scenarios._loss_expectation(ctx, (15, 85), 1)
+        self.assertEqual(expect, (0, 85))
+        self.assertIn("FEC", note)
+
+
+def load_medir_extras():
+    path = os.path.join(ROOT, "tools", "medir_extras.py")
+    spec = importlib.util.spec_from_file_location("medir_extras", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class FakeCoreRun:
+    """Um cenário a fingir para o ``medir_extras``: relógio falso e contadores que avançam com ele."""
+
+    def __init__(self, fail_window=False):
+        self.plan = load_plan("cenario2")
+        self.now, self.calls, self.netem_on, self.fail_window = 1000.0, [], False, fail_window
+        self.stream = {}
+        fake = self
+
+        class Backend:
+            def wait_gone(self, spec):
+                pass
+
+            def execute(self, node, argv):
+                return 0, "qdisc netem" if fake.netem_on else "qdisc noqueue"
+        self.backend = Backend()
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def down(self):
+        self.calls.append(("down",))
+
+    def up(self, stream):
+        self.stream = stream
+        self.calls.append(("up", stream))
+
+    def netem(self, node, iface, **params):
+        self.netem_on = True
+        self.calls.append(("netem", node, iface, params))
+
+    def netem_clear(self, node, iface):
+        self.netem_on = False
+        self.calls.append(("clear", node, iface))
+
+    def read_status(self, node):
+        if self.fail_window and self.netem_on:
+            return None
+        if node == "S1":
+            return {"ts": self.now, "data": {"forwarded": int(self.now * 140)}}
+        images = int(self.now * 20)
+        lost = images // 10 if node == "C1" else 0
+        mode = "frag+fec" if self.stream.get("fec") else "frag" if "fragment" in self.stream else "jpeg"
+        return {"ts": self.now, "flows": [{"origin": "S1", "flow": "filme_a", "rate": 20, "stalled": False,
+                                           "received": images - lost, "lost": lost, "late": 0, "mode": mode,
+                                           "jitter_ms": 2.0}]}   # sem os outros campos novos: tolerado
+
+
+class MedirExtrasTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.m = load_medir_extras()
+
+    def test_protocol_has_the_three_experiments(self):
+        trials = self.m.build_trials()
+        by = {e: [t for t in trials if t["ensaio"] == e] for e in ("E1", "E2", "E3")}
+        self.assertEqual([len(by[e]) for e in ("E1", "E2", "E3")], [9, 6, 1])
+        self.assertEqual({t["reps"] for t in by["E1"] + by["E2"]}, {5})
+        self.assertEqual(by["E3"][0]["reps"], 3)
+        self.assertEqual(by["E3"][0]["netem"], {"loss": "5", "delay": "20ms", "jitter": "15ms"})
+        self.assertEqual(len(self.m.select_trials(trials, "E1")), 9)
+        self.assertEqual(len(self.m.select_trials(trials, "E2/adaptativo,E3")), 3)
+        with self.assertRaises(self.m.MeasureError):
+            self.m.select_trials(trials, "E9")
+        for t in trials:
+            self.m.parse_stream(t["stream"])
+            self.m.netem_command("eth0", **t["netem"])
+
+    def test_interface_is_the_router_side_of_the_link_to_the_client(self):
+        self.assertEqual(self.m.find_interface(load_plan("cenario2")), ("r4", "eth3"))
+
+    def test_theory_against_hand_computed_values(self):
+        t = self.m.theory([2], [2], 0.1)
+        self.assertAlmostEqual(t["base"], 0.19)
+        self.assertAlmostEqual(t["fragment"], 0.19)
+        self.assertAlmostEqual(t["fragment+fec"], 1 - 0.9 ** 3 - 3 * 0.1 * 0.9 ** 2)
+        k, n = self.m.packet_counts([b"x" * 3000])
+        self.assertEqual((k, n), ([3], [3]))
+
+    def test_dry_run_touches_nothing(self):
+        out = tempfile.mkdtemp(prefix="medir-")
+        with mock.patch.object(self.m, "build", side_effect=AssertionError("não devia usar o CORE")), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(self.m.main(["--dry-run", "--saida", out]), 0)
+        self.assertIn("r4:eth3", stdout.getvalue())
+        self.assertIn("--stream fragment,fec", stdout.getvalue())
+        self.assertEqual(os.listdir(out), [])
+
+    def run_fake(self, fake, out, trials):
+        return self.m.run_measurements(fake, trials, self.m.Store(out), ("r4", "eth3"), sleep=fake.sleep,
+                                       clock=fake.clock, say=lambda *_: None)
+
+    def test_measures_deltas_saves_and_resumes(self):
+        out = tempfile.mkdtemp(prefix="medir-")
+        trials = self.m.select_trials(self.m.build_trials(2), "E1/base/perdas10")
+        fake = FakeCoreRun()
+        self.assertEqual(self.run_fake(fake, out, trials), 0)
+        with open(os.path.join(out, "resultados.json")) as f:
+            reps = json.load(f)["ensaios"]["E1/base/perdas10"]["reps"]
+        self.assertEqual(len(reps), 2)
+        self.assertAlmostEqual(reps[0]["img_perdidas_pct"], 10, delta=0.5)
+        self.assertAlmostEqual(reps[0]["img_s"], 18, delta=0.5)
+        self.assertAlmostEqual(reps[0]["datagramas_por_imagem"], 7, delta=0.1)
+        self.assertIsNone(reps[0]["pacotes_perdidos_pct"])
+        self.assertFalse(fake.netem_on)
+        self.assertEqual(fake.calls[-1], ("down",))
+        with open(os.path.join(out, "resultados.md")) as f:
+            self.assertIn("## E1: perdas", f.read())
+        again = FakeCoreRun()
+        self.run_fake(again, out, trials)
+        self.assertFalse([c for c in again.calls if c[0] == "up"])          # já estava tudo feito
+
+    def test_netem_is_removed_when_a_run_fails_or_is_interrupted(self):
+        out = tempfile.mkdtemp(prefix="medir-")
+        trials = self.m.select_trials(self.m.build_trials(1), "E1/fragment+fec/perdas5")
+        fake = FakeCoreRun(fail_window=True)
+        self.assertEqual(self.run_fake(fake, out, trials), 1)
+        self.assertFalse(fake.netem_on)
+        fake = FakeCoreRun()
+        real_sleep = fake.sleep
+
+        def interrupted(seconds):
+            if fake.netem_on:
+                raise KeyboardInterrupt
+            real_sleep(seconds)
+        fake.sleep = interrupted
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_fake(fake, tempfile.mkdtemp(), trials)
+        self.assertFalse(fake.netem_on)
 
 
 class ControllerTest(unittest.TestCase):

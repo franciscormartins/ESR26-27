@@ -114,6 +114,45 @@ class ProtocolTest(unittest.TestCase):
         a.close()
         b.close()
 
+    def test_receiver_report_validation(self):
+        base = {"server_id": "S1", "flow": "filme_a", "client": "C1", "ssrc": 7,
+                "fraction_lost": 0.25, "lost": 3, "highest_seq": 70000,
+                "jitter": 0.002, "hops": 0}
+
+        def report(**changes):
+            return make_msg(MsgType.RECEIVER_REPORT, "C1", **dict(base, **changes))
+
+        for msg in (report(), report(fraction_lost=0, jitter=0),
+                    report(fraction_lost=1, frames=10, frames_lost=0, recovered=2)):
+            self.assertIs(proto.validate(msg), msg)
+        bad = {"server_id": "", "flow": 1, "client": "", "ssrc": -1,
+               "fraction_lost": 1.5, "lost": 1.0, "highest_seq": True,
+               "jitter": float("nan"), "hops": -1, "frames": -1,
+               "frames_lost": "0", "recovered": 0.5}
+        for field, value in bad.items():
+            with self.subTest(field=field), self.assertRaises(ProtocolError):
+                proto.validate(report(**{field: value}))
+        with self.assertRaises(ProtocolError):
+            proto.validate(report(fraction_lost=-0.1))
+        for field in base:
+            msg = report()
+            del msg["data"][field]
+            with self.subTest(missing=field), self.assertRaises(ProtocolError):
+                proto.validate(msg)
+
+    def test_receiver_report_roundtrip_and_truncated(self):
+        msg = make_msg(MsgType.RECEIVER_REPORT, "C1", server_id="S1", flow="filme_a",
+                       client="C1", ssrc=7, fraction_lost=0.0, lost=0, highest_seq=1,
+                       jitter=0.0, hops=0)
+        a, b = socket.socketpair()
+        proto.send_msg(a, msg)
+        self.assertEqual(proto.recv_msg(b), msg)
+        raw = json.dumps(msg).encode()
+        a.sendall(struct.pack("!I", len(raw)) + raw[:-5])
+        a.close()
+        self.assertIsNone(proto.recv_msg(b))
+        b.close()
+
     def test_recv_rejects_invalid_content(self):
         for payload in ({"type": "PING", "src": "A", "data": {}}, [1, 2], "x"):
             a, b = socket.socketpair()

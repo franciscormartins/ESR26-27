@@ -15,10 +15,13 @@ def ts(t):
 
 
 def receive(buf, n, t, delay=0.0):
-    """Pacote e imagem gerados em ``t`` que chegam com ``delay`` s a mais."""
-    arrival = R0 + t + delay
-    buf.observe(ts(t), arrival)
-    return buf.push(n, ts(t), b"img%d" % n, arrival)
+    """Imagem gerada em ``t`` que fica completa com ``delay`` s a mais."""
+    return buf.push(n, ts(t), b"img%d" % n, R0 + t + delay)
+
+
+def exact(**kwargs):
+    """Sem a margem mínima: os instantes saem só de ``d + K v``."""
+    return PlayoutBuffer(min_delay=0.0, **kwargs)
 
 
 def numbers(items):
@@ -40,8 +43,40 @@ class EstimateTest(unittest.TestCase):
     def test_push_without_observe_seeds_the_estimate(self):
         buf = PlayoutBuffer()
         self.assertTrue(buf.push(1, ts(0), b"a", R0))
-        self.assertAlmostEqual(buf.next_deadline(), R0)
-        self.assertEqual(buf.pop_due(R0), [(1, ts(0), b"a")])
+        self.assertAlmostEqual(buf.next_deadline(), R0 + 0.010)    # margem mínima
+        self.assertEqual(buf.pop_due(R0), [])
+        self.assertEqual(buf.pop_due(R0 + 0.010), [(1, ts(0), b"a")])
+
+    def test_one_observation_per_image(self):
+        buf = PlayoutBuffer()
+        receive(buf, 1, 0.0)
+        receive(buf, 2, 0.05, delay=0.008)
+        self.assertAlmostEqual(buf.d - (R0 - TS0 / 90000), 0.0008)  # 0,1*0,008
+        estimate = buf.d, buf.v
+        receive(buf, 2, 0.05, delay=0.3)            # repetida: não é amostra
+        self.assertEqual((buf.d, buf.v), estimate)
+
+
+class MinDelayTest(unittest.TestCase):
+    def test_calm_network_keeps_a_margin(self):
+        buf = PlayoutBuffer()
+        receive(buf, 1, 0.0)
+        self.assertEqual((buf.v, buf.delay), (0.0, 0.010))
+        # 5 ms de escalonamento não tornam a imagem tardia; sem margem tornavam
+        self.assertTrue(receive(buf, 2, 0.05, delay=0.005))
+        bare = exact()
+        receive(bare, 1, 0.0)
+        self.assertFalse(receive(bare, 2, 0.05, delay=0.005))
+
+    def test_not_applied_to_the_fixed_mode(self):
+        buf = PlayoutBuffer(fixed=0.002, min_delay=0.5)
+        receive(buf, 1, 0.0)
+        self.assertEqual(buf.delay, 0.002)
+
+    def test_max_delay_wins(self):
+        buf = PlayoutBuffer(min_delay=0.5, max_delay=0.2)
+        receive(buf, 1, 0.0)
+        self.assertEqual(buf.delay, 0.2)
 
 
 class AdaptiveTest(unittest.TestCase):
@@ -58,7 +93,7 @@ class AdaptiveTest(unittest.TestCase):
         for i in range(2, 6):
             self.assertTrue(receive(buf, i, i * 0.05))
         self.assertEqual(buf.offset, offset)
-        self.assertEqual(buf.delay, 0.0)            # v era 0 no início do surto
+        self.assertEqual(buf.delay, 0.010)          # v era 0 no início do surto: só a margem
 
     def test_pause_starts_a_spurt_with_d_plus_kv(self):
         buf = self.jittery()
@@ -78,7 +113,7 @@ class AdaptiveTest(unittest.TestCase):
     def test_three_late_frames_start_a_spurt(self):
         buf = PlayoutBuffer()
         receive(buf, 1, 0.0)
-        buf.pop_due(R0)
+        buf.pop_due(R0 + 0.010)
         offset = buf.offset
         self.assertFalse(receive(buf, 2, 0.05, delay=0.1))
         self.assertFalse(receive(buf, 3, 0.10, delay=0.1))
@@ -103,7 +138,7 @@ class AdaptiveTest(unittest.TestCase):
         self.assertEqual((buf.size, buf.next_deadline(), buf.d, buf.v), (0, None, 0.0, 0.0))
         # emissão nova, com outra origem de timestamp
         self.assertTrue(buf.push(1, 1234, b"novo", R0 + 9))
-        self.assertAlmostEqual(buf.next_deadline(), R0 + 9)
+        self.assertAlmostEqual(buf.next_deadline(), R0 + 9.010)
 
     def test_max_delay(self):
         buf = PlayoutBuffer(max_delay=0.2)
@@ -123,7 +158,7 @@ class ReviewTest(unittest.TestCase):
             buf.pop_due(R0 + i * 0.05)
 
     def test_startup_offset_is_reviewed_after_a_second(self):
-        buf = PlayoutBuffer()
+        buf = exact()
         receive(buf, 0, 0.0)
         buf.observe(ts(0.0), R0 + 0.02)             # v > 0, offset ainda sem margem
         offset = buf.offset
@@ -147,7 +182,7 @@ class ReviewTest(unittest.TestCase):
 
     def lowered(self):
         """Offset alto (0,5 s acima) a um instante de ser revisto para baixo."""
-        buf = PlayoutBuffer(spurt_every=1.0)
+        buf = exact(spurt_every=1.0)
         receive(buf, 0, 0.0)
         base = buf.offset
         buf.offset += 0.5
@@ -203,7 +238,7 @@ class OrderTest(unittest.TestCase):
         self.assertEqual((buf.late, buf.size), (0, 0))
 
     def test_never_delivers_behind_the_last_frame(self):
-        buf = PlayoutBuffer()
+        buf = exact()
         receive(buf, 1, 0.0)
         receive(buf, 3, 0.10)
         self.assertEqual(numbers(buf.pop_due(R0 + 0.10)), [1, 3])
@@ -212,7 +247,7 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(buf.late, 1)
 
     def test_lower_offset_keeps_timestamp_order(self):
-        buf = PlayoutBuffer()
+        buf = exact()
         receive(buf, 1, 0.0)
         buf.offset += 3.0
         receive(buf, 2, 0.05)                       # espera até R0 + 3,05

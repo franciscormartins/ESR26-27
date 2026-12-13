@@ -8,6 +8,7 @@ import unittest
 from ott.ctl.backend import BackendError, LocalBackend
 from ott.ctl.control import Orchestrator
 from ott.ctl.plan import load_plan
+from ott.ctl.report import render_status
 from ott.ctl.web import do_action, make_server
 from tests.support_ctl import write_mini
 
@@ -76,6 +77,29 @@ class WebTest(unittest.TestCase):
         self.assertEqual((status, state["scenario"], sorted(state["nodes"])), (200, "mini", ["A", "C", "S"]))
         self.assertEqual({n["health"] for n in state["nodes"].values()}, {"off"})
         self.assertEqual(self.request("GET", "/nada")[0], 404)
+
+    def test_new_status_fields_and_stream_options_reach_the_page(self):
+        import time
+        flow = {"origin": "S", "flow": "filme_a", "active": True, "received": 10, "lost": 0, "late": 0, "rate": 20.0,
+                "stalled": False, "loss_pct": 0, "jitter_ms": 1.0, "recovered": 3, "playout_ms": 60.0,
+                "mode": "frag+fec"}
+        report = {"origin": "S", "flow": "filme_a", "client": "C", "loss_pct": 1.5, "lost": 4, "jitter_ms": 2.0,
+                  "frames": 100, "frames_lost": 1, "recovered": 3, "hops": 2, "age_s": 1.0}
+        with open(self.orch.status_path("C"), "w") as f:
+            json.dump({"ts": time.time(), "flows": [flow]}, f)
+        with open(self.orch.status_path("S"), "w") as f:
+            json.dump({"ts": time.time(), "reports": [report]}, f)
+        self.orch.save(stream={"fec": True})
+        state = json.loads(self.request("GET", "/api/state")[1])
+        self.assertEqual(state["stream"], "fec")
+        self.assertEqual(state["nodes"]["C"]["status"]["flows"], [flow])
+        self.assertEqual(state["nodes"]["S"]["status"]["reports"], [report])
+        text = render_status(self.orch.state())
+        for wanted in ("extras: fec", "recup 3", "playout 60 ms", "Relatórios do recetor"):
+            self.assertIn(wanted, text)
+        page = self.request("GET", "/")[1]
+        for wanted in (b"extrasTable", b"reportsTable", b'id="stream"'):
+            self.assertIn(wanted, page)
 
     def test_video_stream_serves_the_clients_latest_frame(self):
         import os

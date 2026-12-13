@@ -13,6 +13,7 @@ import subprocess
 import sys
 
 from .plan import DEFAULT_DATA_PORT, DEFAULT_PORT, ROOT
+from ..streaming.fragment import DEFAULT_FRAG_SIZE, MIN_FRAG_SIZE
 
 SIGNALS = {"TERM": signal.SIGTERM, "KILL": signal.SIGKILL, "STOP": signal.SIGSTOP, "CONT": signal.SIGCONT}
 IFACE_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,14}$")
@@ -29,6 +30,75 @@ class BackendError(RuntimeError):
 def default_runner(argv, timeout=20):
     p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
+
+
+# -- extras de streaming (``--stream``) ------------------------------------
+
+STREAM_HELP = "fragment[=N],fec,playout=adaptive|MS,rr=S"
+NUMBER_RE = re.compile(r"^\d{1,5}(\.\d{1,3})?$")
+MAX_PLAYOUT_MS = 2000
+MAX_REPORT_S = 3600
+
+
+def _number(value, what):
+    if isinstance(value, bool) or not NUMBER_RE.match(str(value)):
+        raise BackendError(f"{what} inválido: {value!r}")
+    n = float(value)
+    return int(n) if n.is_integer() else n
+
+
+def check_stream(options):
+    """Valida e normaliza as opções ``{fragment, fec, playout, rr}`` (também as lidas do ``state.json``)."""
+    if not isinstance(options, dict):
+        raise BackendError(f"opções de streaming inválidas: {options!r}")
+    out = {}
+    for key, value in options.items():
+        if key == "fragment":
+            size = _number(value, "tamanho de fragmento")
+            if not isinstance(size, int) or not MIN_FRAG_SIZE <= size <= DEFAULT_FRAG_SIZE:
+                raise BackendError(f"o tamanho de fragmento tem de estar entre {MIN_FRAG_SIZE} e {DEFAULT_FRAG_SIZE}")
+            out[key] = size
+        elif key == "fec":
+            if value:
+                out[key] = True
+        elif key == "playout":
+            if value != "adaptive":
+                value = _number(value, "atraso de playout")
+                if not 0 < value <= MAX_PLAYOUT_MS:
+                    raise BackendError(f"o atraso de playout é 'adaptive' ou até {MAX_PLAYOUT_MS} ms (maior que 0)")
+            out[key] = value
+        elif key == "rr":
+            seconds = _number(value, "intervalo dos relatórios")
+            if seconds > MAX_REPORT_S:
+                raise BackendError(f"o intervalo dos relatórios vai até {MAX_REPORT_S} s")
+            if seconds:
+                out[key] = seconds
+        else:
+            raise BackendError(f"opção de streaming desconhecida: {key!r} (usa {STREAM_HELP})")
+    return out
+
+
+def parse_stream(text):
+    """``"fragment,fec,playout=adaptive,rr=5"`` para dicionário; texto vazio = sem extras."""
+    options = {}
+    for item in filter(None, (part.strip() for part in (text or "").split(","))):
+        key, sep, value = item.partition("=")
+        if key in options:
+            raise BackendError(f"opção de streaming repetida: {key}")
+        if key == "fragment":
+            options[key] = value if sep else DEFAULT_FRAG_SIZE
+        elif key == "fec" and not sep:
+            options[key] = True
+        elif key in ("playout", "rr") and sep:
+            options[key] = value
+        else:
+            raise BackendError(f"opção de streaming inválida: {item!r} (usa {STREAM_HELP})")
+    return check_stream(options)
+
+
+def stream_text(options):
+    """O inverso de :func:`parse_stream`, para mostrar."""
+    return ",".join(k if k == "fec" else f"{k}={v}" for k, v in (options or {}).items())
 
 
 def netem_command(iface, delay=None, jitter=None, loss=None, rate=None):
@@ -64,6 +134,7 @@ class Backend:
 
     def __init__(self, plan):
         self.plan = plan
+        self.stream = {}   # extras de streaming (ver check_stream); aplicados por papel em argv
 
     # -- endereços e linha de comandos --------------------------------
 
@@ -96,12 +167,22 @@ class Backend:
         for flow in spec.publish:
             video = self.plan.video_of(flow)
             a += ["--publish-flow", f"{flow}={video}" if video else flow]
+        if spec.publish:
+            if "fragment" in self.stream:
+                a += ["--fragment", str(self.stream["fragment"])]
+            if self.stream.get("fec"):
+                a.append("--fec")
         if spec.publish and self.plan.route_test:
             a += ["--route-test", f"{self.plan.route_test:g}"]
         for sub in spec.subscribe:
             a += ["--subscribe", sub]
         if spec.subscribe:   # a imagem mais recente de cada fluxo, para o painel mostrar o vídeo
             a += ["--frame-dir", os.path.join(os.path.dirname(status_path), "frames", spec.id)]
+        if spec.subscribe:
+            if "playout" in self.stream:
+                a += ["--playout", str(self.stream["playout"])]
+            if "rr" in self.stream:
+                a += ["--receiver-report", str(self.stream["rr"])]
         a += self.neighbor_args(spec)
         a += spec.extra + list(extra)
         if verbose:
