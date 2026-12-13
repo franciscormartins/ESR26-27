@@ -45,7 +45,8 @@ class PlayoutBuffer:
     """Guarda as imagens até ao seu instante de playout.
 
     ``fixed`` (segundos) escolhe o atraso fixo: ``offset`` é o primeiro
-    ``r - t`` mais ``fixed`` e só muda com ``reset()``. Sem ele o atraso é
+    ``r - t`` mais ``fixed`` e só muda com ``reset()`` ou ao fim de
+    ``late_resync`` imagens tardias seguidas (reancora na última). Sem ele o atraso é
     adaptativo, nunca abaixo de ``min_delay``. Em ambos os casos ``max_delay``
     limita o atraso acrescentado.
     """
@@ -116,8 +117,12 @@ class PlayoutBuffer:
         too_old = self._played is not None and ts < self._played
         if too_old or self._missed(ts, arrival):
             self._late_run += 1
-            if self.fixed is None and self._late_run >= self.late_resync:
-                self._start_spurt(ts)   # esta imagem é já a primeira do surto novo
+            if self._late_run >= self.late_resync:
+                # o atraso da rede mudou (p. ex. o caminho overlay é outro): esta imagem
+                # é já a primeira do surto novo e, no modo fixo, a nova âncora
+                if self.fixed is not None:
+                    self._first = arrival - ts / RTP_CLOCK
+                self._start_spurt(ts)
             if too_old or self._missed(ts, arrival):
                 self.late += 1
                 return False

@@ -185,7 +185,10 @@ class OverlayForwarder:
                 with self._lock:
                     receiver = self._local_receivers.get((origin, flow))
                 if receiver is not None:
-                    receiver.handle(packet, time.monotonic())
+                    try:
+                        receiver.handle(packet, time.monotonic())
+                    except Exception:   # um erro no recetor local não pára o reenvio
+                        log.exception("erro no recetor de %s:%s", origin, flow)
 
             self._forward(origin, flow, rtp, incoming=incoming)
 

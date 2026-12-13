@@ -284,19 +284,15 @@ class FixedTest(unittest.TestCase):
         self.assertIsNone(buf.next_deadline())
         self.assertEqual(buf.delay, 0.06)
 
-    def test_neither_pause_nor_late_frames_move_the_offset(self):
+    def test_neither_pause_nor_isolated_late_frames_move_the_offset(self):
         buf = PlayoutBuffer(fixed=0.06)
         receive(buf, 1, 0.0)
         offset = buf.offset
-        for i in range(2, 7):
+        for i in (2, 3):
             self.assertFalse(receive(buf, i, i * 0.05, delay=0.2))
         receive(buf, 7, 5.0, delay=0.01)
         receive(buf, 8, 20.0)                       # nem a revisão periódica
-        self.assertEqual((buf.offset, buf.late), (offset, 5))
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual((buf.offset, buf.late), (offset, 2))
 
 
 class HostileTimestampTest(unittest.TestCase):
@@ -315,3 +311,26 @@ class HostileTimestampTest(unittest.TestCase):
             self.assertFalse(buf.push(2 + i, ts(3600.0 + i * 0.05), b"x", 0.05 * (i + 1)))
         self.assertEqual(buf.size, 0)
         self.assertTrue(buf.push(9, ts(3600.2), b"x", 0.25))
+
+
+class FixedReanchorTest(unittest.TestCase):
+    """Se o atraso da rede sobe de vez, o playout fixo não pode ficar parado para sempre."""
+
+    def test_fixed_mode_reanchors_after_consecutive_late_images(self):
+        buf = PlayoutBuffer(fixed=0.06, late_resync=3)
+        self.assertTrue(receive(buf, 1, 0.0))
+        results = [receive(buf, 2 + i, 0.05 * (i + 1), delay=0.2) for i in range(6)]
+        self.assertEqual(results, [False, False, True, True, True, True])
+        self.assertEqual(buf.late, 2)
+
+    def test_isolated_late_image_does_not_reanchor(self):
+        buf = PlayoutBuffer(fixed=0.06)
+        receive(buf, 1, 0.0)
+        offset = buf.offset
+        self.assertFalse(receive(buf, 2, 0.05, delay=0.2))
+        self.assertTrue(receive(buf, 3, 0.10))
+        self.assertEqual(buf.offset, offset)
+
+
+if __name__ == "__main__":
+    unittest.main()

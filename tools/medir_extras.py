@@ -37,6 +37,7 @@ OUTPUT = os.path.join(ROOT, "ott-logs", "extras")
 REPEATS, E3_REPEATS = 5, 3
 WARMUP, WINDOW = 10.0, 60.0
 READY_TIMEOUT = 90.0
+CONTROL_MIN_RATE, CONTROL_MAX_LOSS = 19.0, 1.0   # o C2 não tem netem: img/s e % perdidas
 FRESH_AFTER = 5.0      # um estado mais antigo do que isto é de um nó que deixou de o escrever
 IP_PAYLOAD = 1480      # bytes de dados por fragmento IP (MTU 1500)
 
@@ -212,6 +213,9 @@ def metrics(samples):
     emitted_rate = (control_received + control_lost) / control_seconds   # o C2 não tem netem
     if received < 0 or control_received < 0:
         raise MeasureError("os contadores recomeçaram a meio da janela (um cliente reiniciou?)")
+    control_rate = control_received / control_seconds
+    if control_rate < CONTROL_MIN_RATE or (_pct(control_lost, control_received + control_lost) or 0) > CONTROL_MAX_LOSS:
+        raise MeasureError(f"repetição inválida: o {CONTROL} (sem netem) recebeu {control_rate:.1f} img/s")
     packets, packets_lost = _delta(a, b, "packets"), _delta(a, b, "packets_lost")
     server, datagrams = first[SERVER], _delta(first[SERVER], last[SERVER], "forwarded")
     server_seconds = last[SERVER]["ts"] - server["ts"]
@@ -281,10 +285,14 @@ def run_rep(orch, trial, interface, warmup, window, sleep=time.sleep, clock=time
     """Uma repetição de um caso; o netem é sempre retirado no fim."""
     router, iface = interface
     stop_all(orch)
-    orch.up(stream=parse_stream(trial["stream"]))
-    wait_receiving(orch, sleep, clock)
+    early = "delay" in trial["netem"]   # o playout ancora no arranque: o atraso tem de já lá estar
     try:
-        orch.netem(router, iface, **trial["netem"])
+        if early:
+            orch.netem(router, iface, **trial["netem"])
+        orch.up(stream=parse_stream(trial["stream"]))
+        wait_receiving(orch, sleep, clock)
+        if not early:
+            orch.netem(router, iface, **trial["netem"])
         sleep(warmup)
         samples = [snapshot(orch, clock)]
         end = clock() + window

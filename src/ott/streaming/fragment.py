@@ -129,11 +129,13 @@ class FrameAssembler:
         self.invalid = 0
         self._pending = OrderedDict()   # (img, timestamp) -> _Pending
         self._done = OrderedDict()      # (img, timestamp) -> índices já vistos
+        self._rebuilt = {}              # (img, timestamp) -> índice refeito pelo XOR
 
     def reset(self):
         """Esquece as imagens em curso (emissão nova); os contadores ficam."""
         self._pending.clear()
         self._done.clear()
+        self._rebuilt.clear()
 
     def add(self, rtp, arrival):
         """Acrescenta um RtpPacket; devolve as imagens que ficaram completas."""
@@ -154,6 +156,9 @@ class FrameAssembler:
             if idx in seen:
                 self.duplicates += 1
             seen.add(idx)
+            if self._rebuilt.get(key) == idx:   # não se perdeu, só vinha atrasado
+                del self._rebuilt[key]
+                self.recovered -= 1
             return []
 
         shape = (n, total, _frag_size(idx, n, total, len(data)))
@@ -186,13 +191,14 @@ class FrameAssembler:
         data = b"".join(image.parts[i] for i in range(n))
         if recovered:
             del image.parts[idx]        # refeito: se ainda chegar, não é duplicado
+            self._rebuilt[key] = idx
         self._close(key)
         return [AssembledFrame(key[0], key[1], data, recovered)]
 
     def _close(self, key):
         self._done[key] = set(self._pending.pop(key).parts)
         while len(self._done) > _HISTORY:
-            self._done.popitem(last=False)
+            self._rebuilt.pop(self._done.popitem(last=False)[0], None)
 
     def _abandon(self, key):
         self.incomplete += 1

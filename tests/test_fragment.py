@@ -174,6 +174,19 @@ class FragmentTest(unittest.TestCase):
         self.assertEqual([f.data for f in feed(asm, sent[1:3])], [image(3 * S)])
 
 
+class RebuiltCountTest(unittest.TestCase):
+    def test_late_fragment_is_not_counted_as_recovered(self):
+        """Só vinha atrasado (a paridade passou-lhe à frente): não houve perda nenhuma."""
+        assembler = FrameAssembler()
+        rtps = packets(image(3 * S), fec=True)
+        self.assertEqual(len(feed(assembler, rtps[:2] + rtps[3:])), 1)
+        self.assertEqual(assembler.recovered, 1)
+        feed(assembler, [rtps[2]])
+        self.assertEqual(assembler.recovered, 0)
+        feed(assembler, [rtps[2]])
+        self.assertEqual((assembler.recovered, assembler.duplicates), (0, 1))
+
+
 class SourceTest(unittest.TestCase):
     def run_source(self, frames, **options):
         path = write_mjpeg(frames)
