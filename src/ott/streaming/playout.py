@@ -1,6 +1,6 @@
 """Buffer de playout do recetor, fixo ou adaptativo (D45).
 
-Segue o atraso de playout da matéria (Kurose & Ross, secção 9.3). Por cada
+Segue o atraso de playout da matéria (Kurose & Ross, 7.ª ed., secção 9.3). Por cada
 imagem completa (uma observação por imagem, no instante em que chega o último
 pacote necessário: é só aí que pode ser mostrada) estima-se o atraso e o seu desvio médio (EWMA):
 

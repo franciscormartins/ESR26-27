@@ -58,7 +58,7 @@ Um `up` sem `--only` e sem `--stream` desliga-os; com `--only` mantêm-se. O `st
 recuperadas e o atraso de playout por fluxo, e uma tabela com os relatórios do recetor que chegaram a cada servidor.
 
 `tools/medir_extras.py` mede os extras no `cenario2` (CORE): relança os nós com as opções de cada caso, põe o `netem` só na
-interface do router virada ao C1 (o C2 é o controlo), mede uma janela e grava em `ott-logs/extras/` (`resultados.json` e
+interface do router virada ao C1 (o C2 é o controlo), mede uma janela e grava na pasta `ott-logs/extras/`, criada na altura (`resultados.json` e
 `resultados.md`). `--dry-run` mostra o plano e a previsão teórica; `--only E1` corre só parte; ao repetir, salta o que já está
 feito (`--novo` recomeça).
 
@@ -96,7 +96,7 @@ perdas). Os de `G` (G1–G9) servem qualquer cenário: arranque, queda de um nó
 correm no CORE, no caminho ativo de um cliente (atraso, corte de uma ligação, router de passagem desligado, perdas). Os de `A` (falhas de servidores),
 `C` (arranque, suplentes, bootstrapper) e `B` (rede em ligações concretas, só no CORE) são do cenário 4. Os testes `B` põem e retiram o `netem` por si. Os resultados medidos estão no relatório. Duas observações que saíram daqui:
 
-- **B3**: com 10 % de perdas de pacotes perdem-se ≈ 44 % das imagens, porque cada imagem JPEG (≈ 8 KiB) vai num só datagrama UDP que
+- **B3**: com 10 % de perdas de pacotes perdem-se muito mais imagens do que pacotes (15 a 44 % nas medições; o C1 pode mudar de caminho a meio do teste), porque cada imagem JPEG (≈ 8 KiB) vai num só datagrama UDP que
   o IP parte em ≈ 6 fragmentos e basta perder um (esperado 1 − 0,9⁶ ≈ 47 %).
 - **N4**: os 71 % medidos uma vez no cenário 2 vinham de um defeito do próprio `ottctl` (o `netem` ia para o acesso do O3,
   que o vídeo atravessa duas vezes: ≈ 1 − 0,9¹² ≈ 72 %). Corrigido (D47), mede 43,9 a 48,4 % (3×). Os testes N4 e B3 contam

@@ -88,7 +88,7 @@ Todos desligados por omissão; sem eles cada imagem segue num só pacote RTP e �
 
 Os nós intermédios reenviam os fragmentos sem os interpretar. Para usar `--receiver-report`, todos os nós do caminho têm de
 ser desta versão: um nó sem o tipo `RECEIVER_REPORT` fecha a ligação ao recebê-lo. Formato em `docs/protocolo.md`
-(§3.6 e §3.9); decisões e limitações em `docs/ESTADO.md`.
+(§3.6 e §3.9).
 
 Com o `ottctl`: `./bin/ottctl up cenario2 --backend core --stream fragment,fec,playout=adaptive,rr=5`
 (ver `docs/OTTCTL.md`). Para medir: `python3 tools/medir_extras.py` (`--dry-run` mostra o plano sem o CORE).

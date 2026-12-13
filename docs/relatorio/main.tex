@@ -18,7 +18,7 @@
 \renewcommand{\textfraction}{0.08}
 \renewcommand{\floatpagefraction}{0.8}
 \newcommand{\ott}{\texttt{ott}}
-\newcommand{\ntestes}{392}
+\newcommand{\ntestes}{395}
 
 \pdfpagewidth=210mm
 \pdfpageheight=297mm
@@ -341,6 +341,7 @@ mensagem segue a mesma árvore do vídeo; cada nó junta o seu identificador a \
 linha de \emph{log} e reenvia a cópia aos destinos ativos. O cliente fica com o caminho completo, por exemplo
 \texttt{O1>O2>O7>O6>O9}, que se compara com a árvore da tabela. Não mede atraso, porque os relógios dos
 nós não estão sincronizados.
+No CORE (cenário~3, cinco repetições), o \texttt{ROUTE\_TEST} dá a todos os clientes um caminho igual ao da árvore em 0,5~s e acompanha a mudança quando cai um nó.
 
 O mesmo fluxo pode existir em dois servidores (uma réplica). Se o \texttt{--subscribe} só indicar o fluxo,
 o cliente escolhe localmente o servidor de menor latência acumulada entre os que têm caminho, e passa
@@ -353,12 +354,12 @@ mensagens novas.
 \label{sec:impl}
 
 O código está em Python 3 e usa apenas a biblioteca standard, o que permite correr em qualquer nó do CORE
-sem instalar nada. A única exceção é a janela de vídeo (\texttt{--gui}), que precisa do Pillow
+sem instalar nada. Usa sobretudo \texttt{socket}, \texttt{threading}, \texttt{struct}, \texttt{json} e \texttt{http.server}. A única exceção é a janela de vídeo (\texttt{--gui}), que precisa do Pillow
 (\texttt{python3-pil.imagetk}). Um nó tem uma \emph{thread} a aceitar ligações, uma de leitura por vizinho e uma de
 manutenção (ligar a vizinhos em falta, \texttt{PING}, \emph{timeouts} e substitutos); a tabela de rotas
 tem mais duas (anúncios periódicos e expiração), o plano de dados uma para o socket UDP e cada fonte de
 vídeo uma para o seu ritmo; há ainda \emph{threads} para os eventos de rotas, as subscrições e o
-\texttt{ROUTE\_TEST}. Todos os eventos de vizinho e os \emph{handlers} correm nas \emph{threads}
+\texttt{ROUTE\_TEST} e, com os extras, para o \emph{playout} e os relatórios. Todos os eventos de vizinho e os \emph{handlers} correm nas \emph{threads}
 do nó, por isso são curtos e uma exceção num \emph{handler} é registada sem fechar a ligação.
 
 Um defeito que só se viu no CORE merece menção por ser fácil de repetir: a tabela decidia os envios sob um
@@ -401,6 +402,7 @@ CORE: 10 repetições, nos cenários~3 e~2 (este na versão anterior, com cinco 
 \label{tab:e1}
 \centering
 \small
+\setlength{\tabcolsep}{7pt}%
 \begin{tabular}{@{}l c c@{}}
 \toprule
 Medida & localhost & CORE \\
@@ -487,7 +489,7 @@ Perdas de pacotes & base & fragmentado & fragmentado + FEC \\
 \end{tabular}
 \end{table}
 
-As medições seguem a teoria. Só fragmentar não melhora nada, porque perder um pacote continua a estragar a
+As medições ficam a menos de 2 pontos da teoria (a janela de 60~s não cobre um número inteiro de ciclos do vídeo). Só fragmentar não melhora nada, porque perder um pacote continua a estragar a
 imagem; o ganho vem da paridade, que a 10\,\% passa de 49,4 para 18,2\,\% (17,5 a 18,9) e a imagem só se
 perde quando faltam dois ou mais fragmentos. O custo é um datagrama a mais por imagem (7,7 contra 6,7 no
 fragmentado, cerca de 15\,\%). O \texttt{netem} gera perdas independentes; em rajada, várias perdas caem na
@@ -500,33 +502,33 @@ recalculamos o valor periodicamente e após três imagens tardias seguidas. A Ta
 compara-o com o envio imediato ao ecrã e com um atraso fixo de 60~ms.
 
 \begin{table}[t]
-\caption{Playout no C1 com atraso e \emph{jitter} do \texttt{netem} (distribuição normal): médias de 5
-repetições; cada janela tem cerca de 1200 imagens. Sem \emph{playout}, as tardias são imagens fora de ordem.}
+\caption{Playout no C1 com atraso e \emph{jitter} do \texttt{netem} (distribuição normal), aplicado antes de os nós
+arrancarem: médias de 5 repetições de cerca de 1200 imagens. A margem conta, no modo fixo, a partir do atraso
+da primeira imagem e, no adaptativo, do atraso médio $d$. Sem \emph{playout}, as tardias são imagens fora de ordem.}
 \label{tab:playout}
 \centering
 \small
 \begin{tabular}{@{}l l c c c c c@{}}
 \toprule
 Rede & \emph{Playout} & \shortstack{\emph{jitter}\\rede (ms)} & \shortstack{\emph{jitter}\\ecrã (ms)} &
-\shortstack{atraso\\(ms)} & tardias & \shortstack{perdidas\\(\%)} \\
+\shortstack{margem\\(ms)} & tardias & \shortstack{perdidas\\(\%)} \\
 \midrule
-$20 \pm 15$~ms & desligado & 10,9 & 10,9 & 0 & 0,2 & 0,02 \\
- & fixo 60~ms & 10,7 & 0,07 & 60 & 28,8 & 2,4 \\
- & adaptativo & 10,8 & 0,14 & 28 & 10,2 & 0,85 \\
+$20 \pm 15$~ms & desligado & 10,8 & 10,8 & 0 & 0 & 0 \\
+ & fixo 60~ms & 10,6 & 0,09 & 60 & 0 & 0 \\
+ & adaptativo & 10,8 & 0,16 & 28 & 8,2 & 0,68 \\
 \midrule
-$50 \pm 30$~ms & desligado & 20,0 & 20,0 & 0 & 37,4 & 3,1 \\
- & fixo 60~ms & 20,1 & 0,10 & 60 & 1119 & 92,7 \\
- & adaptativo & 19,9 & 0,23 & 56 & 8,6 & 0,71 \\
+$50 \pm 30$~ms & desligado & 19,5 & 19,5 & 0 & 31 & 2,6 \\
+ & fixo 60~ms & 20,2 & 0,08 & 60 & 16,8 & 1,4 \\
+ & adaptativo & 19,8 & 0,24 & 59 & 7,8 & 0,65 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-O \emph{playout} não reduz o \emph{jitter} da rede, só o da apresentação, à custa de atraso e de algumas
-imagens tardias. Os 93\,\% do modo fixo têm uma causa concreta: o instante de \emph{playout} é fixado com a
-primeira imagem, que chegou antes de o \texttt{netem} ser aplicado, e os 60~ms deixam de chegar para o
-atraso novo. O adaptativo corrige-se sozinho. Com tudo ligado (5\,\% de perdas e $20 \pm 15$~ms, 3
-repetições) perderam-se 7,1\,\% das imagens (6,5 a 8,0), mais do que só com FEC a 5\,\% (5,4\,\%), porque
-às perdas se somam em média 18 imagens tardias; o atraso de \emph{playout} ficou em 26~ms.
+O \emph{playout} só reduz o \emph{jitter} da apresentação, não o da rede. Com a rede calma, o adaptativo gasta
+menos de metade da margem do fixo e perde 0,68\,\%; com mais \emph{jitter}, sobe-a sozinho e perde menos do
+que o fixo, que depende do atraso da primeira imagem (0 a 47 tardias). Com tudo ligado
+(5\,\% de perdas e $20 \pm 15$~ms, 3 repetições) perderam-se 6,2\,\% das imagens (5,2 a 7,8), contra 5,4\,\% só
+com FEC a 5\,\%, porque às perdas se somam em média 8 imagens tardias; a margem ficou em 27~ms.
 
 Quanto aos relatórios, num ensaio com 10\,\% de perdas o servidor recebeu do C1 9,96\,\% de pacotes
 perdidos, 214 imagens perdidas e 351 recuperadas, e do C2 zero. Por fim, os testes automáticos do cenário~2
@@ -577,12 +579,10 @@ Com mais tempo, faríamos quatro coisas. Proteger o vídeo contra perdas em raja
 pacote não resolve (por exemplo, intercalando imagens). Juntar as perdas e o \emph{jitter} à métrica: os
 relatórios do recetor já chegam ao servidor, mas não mexem nas rotas, e o TCP só mostra as perdas como RTT
 maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os pôr no ficheiro de
-topologia. No CORE (cenário~3, cinco repetições),
-o \texttt{ROUTE\_TEST} dá a todos os clientes um caminho igual ao da árvore em 0,5~s e acompanha a mudança
-quando cai um nó.
+topologia.
 
 \begin{thebibliography}{8}
-\bibitem{kurose} Kurose, J., Ross, K.: Computer Networking: A Top-Down Approach, 9.ª ed. Pearson (2025)
+\bibitem{kurose} Kurose, J., Ross, K.: Computer Networking: A Top-Down Approach, 9.ª ed. Pearson (2025); para o \emph{playout}, 7.ª ed. (2017), cap.~9
 \bibitem{rfc3550} Schulzrinne, H., Casner, S., Frederick, R., Jacobson, V.: RTP: A Transport Protocol
 for Real-Time Applications. RFC 3550 (2003)
 \bibitem{rfc2435} Berc, L., Fenner, W., Frederick, R., McCanne, S., Stewart, P.: RTP Payload Format for

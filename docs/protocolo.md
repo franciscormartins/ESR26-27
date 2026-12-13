@@ -381,16 +381,17 @@ e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo
 
 | Campo | Tipo/semântica |
 |---|---|
-| `server_id`, `flow` | identificam a rota (strings não vazias) |
+| `server_id`, `flow` | identificam a rota (1 a 255 caracteres imprimíveis, tal como `client`) |
 | `client` | id do cliente que gera o relatório (o do nó, ou o de `--subscriber-id`) |
 | `ssrc` | inteiro ≥ 0, fonte RTP a que o relatório se refere |
 | `fraction_lost` | número de 0 a 1, fração de pacotes perdidos desde o relatório anterior |
 | `lost` | inteiro ≥ 0, pacotes perdidos acumulados na emissão atual (esperados − recebidos) |
 | `highest_seq` | inteiro ≥ 0, número de sequência mais alto recebido na emissão atual, estendido |
-| `jitter` | número ≥ 0, em segundos (RFC 3550) |
+| `jitter` | número de 0 a 3600, em segundos (RFC 3550) |
 | `hops` | inteiro ≥ 0; o cliente envia 0 e cada nó que o reenvia soma 1 |
 | `frames`, `frames_lost`, `recovered` (opcionais) | inteiros ≥ 0, contagens por imagem na emissão atual (entregues, perdidas, recuperadas pela paridade) |
 
+- Os contadores são inteiros abaixo de 2^63; um relatório fora destes limites é recusado.
 - Todas as contagens são **por emissão** (SSRC): recomeçam quando o servidor reinicia. `fraction_lost` refere-se só ao
   intervalo desde o relatório anterior.
 - O cliente envia um relatório por fluxo ao seu montante para a rota (`upstream_of(server_id, flow)`); um fluxo ainda sem
@@ -399,7 +400,7 @@ e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo
 - Cada nó só o aceita de um vizinho que esteja nos destinos ativos da rota (`active_destinations`), incrementa `hops`
   (descarta-o se chegar a 64, `MAX_PATH`) e reenvia-o ao seu montante. O `src` é o do vizinho que reenvia; `client`
   mantém-se.
-- O servidor guarda o último relatório por `(fluxo, cliente)` (no máximo 256; esquece o atualizado há mais tempo) e
+- O servidor guarda o último relatório por `(fluxo, cliente)` (no máximo 256; esquece o atualizado há mais tempo e os com mais de 300 s) e
   mostra-o em `reports[]` do `status.json`: `origin`, `flow`, `client`, `loss_pct` (a `fraction_lost` em percentagem),
   `lost`, `jitter_ms`, `frames`, `frames_lost`, `recovered`, `hops` e `age_s` (segundos desde a receção).
 - Não altera a tabela de rotas e não há confirmação nem retransmissão: o relatório seguinte substitui o perdido.

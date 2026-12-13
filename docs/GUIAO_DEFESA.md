@@ -382,10 +382,10 @@ substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 (versão anterior, 5
 10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 49,4 %).
 
 **Extras** (CORE, cenário 2, 5 repetições; secção 15): imagens perdidas a 1/5/10 % de perdas: base 6,0/27,0/49,4 %, com
-FEC 0,2/5,4/18,2 %. Com 50 ± 30 ms de atraso: sem playout 3,1 % (e 20 ms de jitter no ecrã), adaptativo 0,7 % (0,23 ms no
-ecrã, 56 ms de atraso), fixo 60 ms 93 %.
+FEC 0,2/5,4/18,2 %. Com 50 ± 30 ms de atraso: sem playout 2,6 % (e 20 ms de jitter no ecrã), adaptativo 0,65 % (0,24 ms no
+ecrã, margem 59 ms), fixo 60 ms 1,4 %.
 
-**Testes:** 392 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
+**Testes:** 395 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
 localhost.
 
 ---
@@ -587,11 +587,12 @@ reiniciar). Está desligado por omissão porque um nó da versão anterior fecha
 | 10 % | 49,4 % | 49,7 % | 18,2 % |
 
 Custo: 7,7 datagramas por imagem contra 6,7 sem paridade. Playout adaptativo: com 20 ± 15 ms, jitter no ecrã de 10,9 para
-0,14 ms, 28 ms de atraso, 0,85 % perdidas; com 50 ± 30 ms, de 20 para 0,23 ms, 56 ms de atraso, 0,71 % perdidas. Tudo junto
-(5 % e 20 ± 15 ms): 7,1 % perdidas. Relatórios: o servidor viu 9,96 % de perdas no C1 (10 % aplicados) e 0 no C2.
+0,16 ms, margem 28 ms, 0,68 % perdidas (o fixo de 60 ms não perde nada, mas gasta o dobro); com 50 ± 30 ms, de 20 para
+0,24 ms, margem 59 ms, 0,65 % perdidas (fixo: 1,4 %). Tudo junto (5 % e 20 ± 15 ms): 6,2 % perdidas. Relatórios: o servidor viu 9,96 % de perdas no C1 (10 % aplicados) e 0 no C2.
 
-- **Porque é que o atraso fixo de 60 ms perdeu 93 %?** O instante de playout é fixado com a primeira imagem, antes de o
-  `netem` ser aplicado; com mais 50 ± 30 ms os 60 ms já não chegam.
+- **Quando é que o fixo é pior que o adaptativo?** Com muito jitter (1,4 % contra 0,65 %), porque não sobe a margem; e
+  depende do atraso da imagem em que ancorou. Se o atraso subir de vez, reancora ao fim de 3 tardias seguidas. Com a rede
+  calma o fixo de 60 ms perde menos (0 %), à custa do dobro da margem.
 - **O playout tira o jitter?** Não o da rede, só o da apresentação, à custa de atraso e de algumas imagens tardias.
 
 ### Se perguntarem pelos limites
