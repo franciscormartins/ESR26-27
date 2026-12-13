@@ -71,7 +71,8 @@ class StrictRpfTest(unittest.TestCase):
         self.assertEqual(self.received_at_downstream(), 2)
         self.assertTrue(wait_for(lambda: self.forwarder.received == 2))
         self.assertEqual((self.forwarder.rpf_dropped, self.forwarder.dropped), (1, 1))
-        self.assertEqual(self.forwarder.forwarded, 1)
+        # o contador sobe depois do envio: o destino pode receber antes
+        self.assertTrue(wait_for(lambda: self.forwarder.forwarded == 1))
         self.assertEqual(self.receiver.stats.received, 1)  # entrega local só do montante
 
     def test_upstream_change_switches_accepted_neighbor(self):

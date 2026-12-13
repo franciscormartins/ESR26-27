@@ -307,7 +307,8 @@ class DuplicateCloseTest(unittest.TestCase):
     def test_same_side_reconnect_is_down_then_up(self):
         """O vizinho reiniciou e voltou a ligar antes de a queda ser detetada."""
         self.adopt("A")
-        self.assertTrue(wait_for(lambda: self.node.neighbor_ids() == ["A"]))
+        # o vizinho aparece na lista antes de o evento ser entregue: esperar pelo evento
+        self.assertTrue(wait_for(lambda: self.events == [("up", "A")]))
         self.adopt("A")
         self.assertTrue(wait_for(lambda: len(self.events) == 3))
         self.assertEqual(self.events, [("up", "A"), ("down", "A"), ("up", "A")])
