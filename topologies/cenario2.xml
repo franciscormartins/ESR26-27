@@ -1,91 +1,734 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <scenario>
-  <networks/>
+  <networks />
   <devices>
-    <device id="1" name="S1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
-      <position x="549.0" y="332.0" lat="47.57614855837729" lon="-122.12492659238525" alt="2.0"/>
+    <device id="1" name="r1" icon="" canvas="1" type="router" class="" image="" compose="" compose_name="">
+      <position x="760.0" y="350.0" lat="47.5759849598703" lon="-122.1220832481529" alt="2.0" />
       <services>
-        <service name="DefaultRoute"/>
+        <service name="IPForward" />
+        <service name="FRRzebra" />
+        <service name="FRROSPFv2" />
       </services>
     </device>
-    <device id="2" name="C2" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
-      <position x="104.0" y="225.0" lat="47.57712119898617" lon="-122.13092284690674" alt="2.0"/>
+    <device id="2" name="r2" icon="" canvas="1" type="router" class="" image="" compose="" compose_name="">
+      <position x="580.0" y="350.0" lat="47.5759849598703" lon="-122.1245088021529" alt="2.0" />
       <services>
-        <service name="DefaultRoute"/>
+        <service name="IPForward" />
+        <service name="FRRzebra" />
+        <service name="FRROSPFv2" />
       </services>
     </device>
-    <device id="3" name="C1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
-      <position x="112.0" y="426.0" lat="47.57529407414921" lon="-122.13081504907265" alt="2.0"/>
+    <device id="3" name="r3" icon="" canvas="1" type="router" class="" image="" compose="" compose_name="">
+      <position x="380.0" y="220.0" lat="47.5771667248703" lon="-122.12720386215291" alt="2.0" />
       <services>
-        <service name="DefaultRoute"/>
+        <service name="IPForward" />
+        <service name="FRRzebra" />
+        <service name="FRROSPFv2" />
       </services>
     </device>
-    <device id="4" name="O1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
-      <position x="331.0" y="225.0" lat="47.57712119898617" lon="-122.12786408336433" alt="2.0"/>
+    <device id="4" name="r4" icon="" canvas="1" type="router" class="" image="" compose="" compose_name="">
+      <position x="380.0" y="480.0" lat="47.5748031948703" lon="-122.12720386215291" alt="2.0" />
       <services>
-        <service name="DefaultRoute"/>
+        <service name="IPForward" />
+        <service name="FRRzebra" />
+        <service name="FRROSPFv2" />
       </services>
     </device>
-    <device id="5" name="O2" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
-      <position x="331.0" y="427.0" lat="47.5752849838165" lon="-122.12786408336433" alt="2.0"/>
+    <device id="5" name="S1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="880.0" y="350.0" lat="47.5759849598703" lon="-122.1204662121529" alt="2.0" />
       <services>
-        <service name="DefaultRoute"/>
+        <service name="DefaultRoute" />
+      </services>
+    </device>
+    <device id="6" name="O1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="580.0" y="250.0" lat="47.5768940098703" lon="-122.1245088021529" alt="2.0" />
+      <services>
+        <service name="DefaultRoute" />
+      </services>
+    </device>
+    <device id="7" name="O2" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="380.0" y="120.0" lat="47.5780757748703" lon="-122.12720386215291" alt="2.0" />
+      <services>
+        <service name="DefaultRoute" />
+      </services>
+    </device>
+    <device id="8" name="O3" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="380.0" y="580.0" lat="47.5738941448703" lon="-122.12720386215291" alt="2.0" />
+      <services>
+        <service name="DefaultRoute" />
+      </services>
+    </device>
+    <device id="9" name="C1" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="160.0" y="480.0" lat="47.5748031948703" lon="-122.1301684281529" alt="2.0" />
+      <services>
+        <service name="DefaultRoute" />
+      </services>
+    </device>
+    <device id="10" name="C2" icon="" canvas="1" type="PC" class="" image="" compose="" compose_name="">
+      <position x="160.0" y="220.0" lat="47.5771667248703" lon="-122.1301684281529" alt="2.0" />
+      <services>
+        <service name="DefaultRoute" />
       </services>
     </device>
   </devices>
   <links>
+    <link node1="1" node2="2">
+      <iface1 id="0" name="eth0" mac="00:00:00:aa:02:00" ip4="10.0.0.1" ip4_mask="24" ip6="2001::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:01" ip4="10.0.0.2" ip4_mask="24" ip6="2001::2" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
+    </link>
+    <link node1="2" node2="3">
+      <iface1 id="1" name="eth1" mac="00:00:00:aa:02:02" ip4="10.0.1.1" ip4_mask="24" ip6="2001:0:0:1::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:03" ip4="10.0.1.2" ip4_mask="24" ip6="2001:0:0:1::2" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
+    </link>
     <link node1="2" node2="4">
-      <iface1 id="0" name="eth0" mac="00:00:00:aa:00:00" ip4="10.0.0.20" ip4_mask="24" ip6="2001::14" ip6_mask="64"/>
-      <iface2 id="0" name="eth0" mac="00:00:00:aa:00:01" ip4="10.0.0.21" ip4_mask="24" ip6="2001::15" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+      <iface1 id="2" name="eth2" mac="00:00:00:aa:02:04" ip4="10.0.2.1" ip4_mask="24" ip6="2001:0:0:2::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:05" ip4="10.0.2.2" ip4_mask="24" ip6="2001:0:0:2::2" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
     </link>
-    <link node1="3" node2="5">
-      <iface1 id="0" name="eth0" mac="00:00:00:aa:00:02" ip4="10.0.1.20" ip4_mask="24" ip6="2001:0:0:1::14" ip6_mask="64"/>
-      <iface2 id="0" name="eth0" mac="00:00:00:aa:00:03" ip4="10.0.1.21" ip4_mask="24" ip6="2001:0:0:1::15" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+    <link node1="3" node2="4">
+      <iface1 id="1" name="eth1" mac="00:00:00:aa:02:06" ip4="10.0.3.1" ip4_mask="24" ip6="2001:0:0:3::1" ip6_mask="64" />
+      <iface2 id="1" name="eth1" mac="00:00:00:aa:02:07" ip4="10.0.3.2" ip4_mask="24" ip6="2001:0:0:3::2" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
     </link>
-    <link node1="4" node2="5">
-      <iface1 id="1" name="eth1" mac="00:00:00:aa:00:04" ip4="10.0.2.20" ip4_mask="24" ip6="2001:0:0:2::14" ip6_mask="64"/>
-      <iface2 id="1" name="eth1" mac="00:00:00:aa:00:05" ip4="10.0.2.21" ip4_mask="24" ip6="2001:0:0:2::15" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+    <link node1="1" node2="5">
+      <iface1 id="1" name="eth1" mac="00:00:00:aa:02:08" ip4="10.0.4.1" ip4_mask="24" ip6="2001:0:0:4::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:09" ip4="10.0.4.20" ip4_mask="24" ip6="2001:0:0:4::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
     </link>
-    <link node1="5" node2="1">
-      <iface1 id="2" name="eth2" mac="00:00:00:aa:00:06" ip4="10.0.3.20" ip4_mask="24" ip6="2001:0:0:3::14" ip6_mask="64"/>
-      <iface2 id="0" name="eth0" mac="00:00:00:aa:00:07" ip4="10.0.3.21" ip4_mask="24" ip6="2001:0:0:3::15" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+    <link node1="2" node2="6">
+      <iface1 id="3" name="eth3" mac="00:00:00:aa:02:0a" ip4="10.0.5.1" ip4_mask="24" ip6="2001:0:0:5::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:0b" ip4="10.0.5.20" ip4_mask="24" ip6="2001:0:0:5::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
     </link>
-    <link node1="4" node2="1">
-      <iface1 id="2" name="eth2" mac="00:00:00:aa:00:08" ip4="10.0.4.20" ip4_mask="24" ip6="2001:0:0:4::14" ip6_mask="64"/>
-      <iface2 id="1" name="eth1" mac="00:00:00:aa:00:09" ip4="10.0.4.21" ip4_mask="24" ip6="2001:0:0:4::15" ip6_mask="64"/>
-      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0"/>
+    <link node1="3" node2="7">
+      <iface1 id="2" name="eth2" mac="00:00:00:aa:02:0c" ip4="10.0.6.1" ip4_mask="24" ip6="2001:0:0:6::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:0d" ip4="10.0.6.20" ip4_mask="24" ip6="2001:0:0:6::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
+    </link>
+    <link node1="4" node2="8">
+      <iface1 id="2" name="eth2" mac="00:00:00:aa:02:0e" ip4="10.0.7.1" ip4_mask="24" ip6="2001:0:0:7::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:0f" ip4="10.0.7.20" ip4_mask="24" ip6="2001:0:0:7::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
+    </link>
+    <link node1="4" node2="9">
+      <iface1 id="3" name="eth3" mac="00:00:00:aa:02:10" ip4="10.0.8.1" ip4_mask="24" ip6="2001:0:0:8::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:11" ip4="10.0.8.20" ip4_mask="24" ip6="2001:0:0:8::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
+    </link>
+    <link node1="3" node2="10">
+      <iface1 id="3" name="eth3" mac="00:00:00:aa:02:12" ip4="10.0.9.1" ip4_mask="24" ip6="2001:0:0:9::1" ip6_mask="64" />
+      <iface2 id="0" name="eth0" mac="00:00:00:aa:02:13" ip4="10.0.9.20" ip4_mask="24" ip6="2001:0:0:9::14" ip6_mask="64" />
+      <options delay="0" bandwidth="0" loss="0.0" dup="0" jitter="0" unidirectional="0" buffer="0" />
     </link>
   </links>
-  <session_origin lat="47.579166412353516" lon="-122.13232421875" alt="2.0" scale="150.0"/>
+  <session_origin lat="47.579166412353516" lon="-122.13232421875" alt="2.0" scale="150.0" />
   <session_options>
-    <configuration name="controlnet" value=""/>
-    <configuration name="controlnet0" value=""/>
-    <configuration name="controlnet1" value=""/>
-    <configuration name="controlnet2" value=""/>
-    <configuration name="controlnet3" value=""/>
-    <configuration name="controlnet_updown_script" value=""/>
-    <configuration name="enablerj45" value="1"/>
-    <configuration name="preservedir" value="0"/>
-    <configuration name="enablesdt" value="0"/>
-    <configuration name="sdturl" value="tcp://127.0.0.1:50000/"/>
-    <configuration name="ovs" value="0"/>
-    <configuration name="platform_id_start" value="1"/>
-    <configuration name="nem_id_start" value="1"/>
-    <configuration name="link_enabled" value="1"/>
-    <configuration name="loss_threshold" value="30"/>
-    <configuration name="link_interval" value="1"/>
-    <configuration name="link_timeout" value="4"/>
-    <configuration name="mtu" value="0"/>
-    <configuration name="checksums" value="0"/>
+    <configuration name="controlnet" value="" />
+    <configuration name="controlnet0" value="" />
+    <configuration name="controlnet1" value="" />
+    <configuration name="controlnet2" value="" />
+    <configuration name="controlnet3" value="" />
+    <configuration name="controlnet_updown_script" value="" />
+    <configuration name="enablerj45" value="1" />
+    <configuration name="preservedir" value="0" />
+    <configuration name="enablesdt" value="0" />
+    <configuration name="sdturl" value="tcp://127.0.0.1:50000/" />
+    <configuration name="ovs" value="0" />
+    <configuration name="platform_id_start" value="1" />
+    <configuration name="nem_id_start" value="1" />
+    <configuration name="link_enabled" value="1" />
+    <configuration name="loss_threshold" value="30" />
+    <configuration name="link_interval" value="1" />
+    <configuration name="link_timeout" value="4" />
+    <configuration name="mtu" value="0" />
+    <configuration name="checksums" value="0" />
   </session_options>
   <session_metadata>
-    <configuration name="shapes" value="[]"/>
-    <configuration name="edges" value="[]"/>
-    <configuration name="hidden" value="[]"/>
-    <configuration name="canvas" value="{&quot;gridlines&quot;: true, &quot;canvases&quot;: [{&quot;id&quot;: 1, &quot;wallpaper&quot;: null, &quot;wallpaper_style&quot;: 1, &quot;fit_image&quot;: false, &quot;dimensions&quot;: [1000, 750]}]}"/>
+    <configuration name="shapes" value="[]" />
+    <configuration name="edges" value="[]" />
+    <configuration name="hidden" value="[]" />
+    <configuration name="canvas" value="{&quot;gridlines&quot;: false, &quot;canvases&quot;: [{&quot;id&quot;: 1, &quot;wallpaper&quot;: null, &quot;wallpaper_style&quot;: 1, &quot;fit_image&quot;: false, &quot;dimensions&quot;: [1000, 750]}]}" />
   </session_metadata>
+  <service_configurations>
+    <service name="FRRzebra" node="1">
+      <templates>
+        <template name="/usr/local/etc/frr/frr.conf">
+interface eth0
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth1
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+router ospf
+  ospf router-id 10.0.0.1
+  network 10.0.0.0/24 area 0
+  network 10.0.4.0/24 area 0
+!
+</template>
+        <template name="frrboot.sh">#!/bin/sh
+# auto-generated by zebra service (frr.py)
+FRR_CONF="${frr_conf}"
+FRR_SBIN_SEARCH="/usr/lib/frr /usr/libexec/frr /usr/local/sbin /usr/sbin"
+FRR_BIN_SEARCH="/usr/bin /usr/local/bin"
+FRR_STATE_DIR="${frr_state_dir}"
+
+searchforprog()
+{
+    prog=$1
+    searchpath=$@
+    ret=
+    for p in $searchpath; do
+        if [ -x $p/$prog ]; then
+            ret=$p
+            break
+        fi
+    done
+    echo $ret
+}
+
+confcheck()
+{
+    CONF_DIR=`dirname $FRR_CONF`
+    # if /etc/frr exists, point /etc/frr/frr.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/frr.conf ]; then
+        ln -s $CONF_DIR/frr.conf /etc/frr/frr.conf
+    fi
+    # if /etc/frr exists, point /etc/frr/vtysh.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/vtysh.conf ]; then
+        ln -s $CONF_DIR/vtysh.conf /etc/frr/vtysh.conf
+    fi
+}
+
+bootdaemon()
+{
+    FRR_SBIN_DIR=$(searchforprog $1 $FRR_SBIN_SEARCH)
+    if [ "z$FRR_SBIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's '$1' daemon not found in search path:"
+        echo "  $FRR_SBIN_SEARCH"
+        return 1
+    fi
+
+    flags=""
+
+    if [ "$1" = "pimd" ] &amp;&amp; \\
+        grep -E -q '^[[:space:]]*router[[:space:]]+pim6[[:space:]]*$' $FRR_CONF; then
+        flags="$flags -6"
+    fi
+
+    if [ "$1" = "ospfd" ]; then
+        flags="$flags --apiserver"
+    fi
+
+    #force FRR to use CORE generated conf file
+    flags="$flags -d"
+    # stdio para /dev/null: sem isto o daemon herda os pipes do comando e o CORE fica à espera
+    $FRR_SBIN_DIR/$1 $flags &gt; /dev/null 2&gt;&amp;1 &lt; /dev/null
+
+    if [ "$?" != "0" ]; then
+        echo "ERROR: FRR's '$1' daemon failed to start!:"
+        return 1
+    fi
+}
+
+bootfrr()
+{
+    FRR_BIN_DIR=$(searchforprog 'vtysh' $FRR_BIN_SEARCH)
+    if [ "z$FRR_BIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's 'vtysh' program not found in search path:"
+        echo "  $FRR_BIN_SEARCH"
+        return 1
+    fi
+
+    # fix /var/run/frr permissions
+    id -u frr 2&gt;/dev/null &gt;/dev/null
+    if [ "$?" = "0" ]; then
+        chown frr $FRR_STATE_DIR
+    fi
+
+    bootdaemon "zebra"
+    if grep -q "^ip route " $FRR_CONF; then
+        bootdaemon "staticd"
+    fi
+    for r in rip ripng ospf6 ospf bgp babel; do
+        if grep -q "^router \\&lt;$${}{r}\\&gt;" $FRR_CONF; then
+            bootdaemon "$${}{r}d"
+        fi
+    done
+
+    if grep -E -q '^[[:space:]]*router[[:space:]]+pim6?[[:space:]]*$' $FRR_CONF; then
+        bootdaemon "pimd"
+    fi
+
+    $FRR_BIN_DIR/vtysh -f $FRR_CONF
+}
+
+if [ "$1" != "zebra" ]; then
+    echo "WARNING: '$1': all FRR daemons are launched by the 'zebra' service!"
+    exit 1
+fi
+confcheck
+bootfrr
+
+# reset interfaces
+% for iface, _, _ , _ in ifaces:
+ip link set dev ${iface.name} down
+sleep 1
+ip link set dev ${iface.name} up
+% endfor
+</template>
+      </templates>
+    </service>
+    <service name="FRRzebra" node="2">
+      <templates>
+        <template name="/usr/local/etc/frr/frr.conf">
+interface eth0
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth1
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth2
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth3
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+router ospf
+  ospf router-id 10.0.0.2
+  network 10.0.0.0/24 area 0
+  network 10.0.1.0/24 area 0
+  network 10.0.2.0/24 area 0
+  network 10.0.5.0/24 area 0
+!
+</template>
+        <template name="frrboot.sh">#!/bin/sh
+# auto-generated by zebra service (frr.py)
+FRR_CONF="${frr_conf}"
+FRR_SBIN_SEARCH="/usr/lib/frr /usr/libexec/frr /usr/local/sbin /usr/sbin"
+FRR_BIN_SEARCH="/usr/bin /usr/local/bin"
+FRR_STATE_DIR="${frr_state_dir}"
+
+searchforprog()
+{
+    prog=$1
+    searchpath=$@
+    ret=
+    for p in $searchpath; do
+        if [ -x $p/$prog ]; then
+            ret=$p
+            break
+        fi
+    done
+    echo $ret
+}
+
+confcheck()
+{
+    CONF_DIR=`dirname $FRR_CONF`
+    # if /etc/frr exists, point /etc/frr/frr.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/frr.conf ]; then
+        ln -s $CONF_DIR/frr.conf /etc/frr/frr.conf
+    fi
+    # if /etc/frr exists, point /etc/frr/vtysh.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/vtysh.conf ]; then
+        ln -s $CONF_DIR/vtysh.conf /etc/frr/vtysh.conf
+    fi
+}
+
+bootdaemon()
+{
+    FRR_SBIN_DIR=$(searchforprog $1 $FRR_SBIN_SEARCH)
+    if [ "z$FRR_SBIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's '$1' daemon not found in search path:"
+        echo "  $FRR_SBIN_SEARCH"
+        return 1
+    fi
+
+    flags=""
+
+    if [ "$1" = "pimd" ] &amp;&amp; \\
+        grep -E -q '^[[:space:]]*router[[:space:]]+pim6[[:space:]]*$' $FRR_CONF; then
+        flags="$flags -6"
+    fi
+
+    if [ "$1" = "ospfd" ]; then
+        flags="$flags --apiserver"
+    fi
+
+    #force FRR to use CORE generated conf file
+    flags="$flags -d"
+    # stdio para /dev/null: sem isto o daemon herda os pipes do comando e o CORE fica à espera
+    $FRR_SBIN_DIR/$1 $flags &gt; /dev/null 2&gt;&amp;1 &lt; /dev/null
+
+    if [ "$?" != "0" ]; then
+        echo "ERROR: FRR's '$1' daemon failed to start!:"
+        return 1
+    fi
+}
+
+bootfrr()
+{
+    FRR_BIN_DIR=$(searchforprog 'vtysh' $FRR_BIN_SEARCH)
+    if [ "z$FRR_BIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's 'vtysh' program not found in search path:"
+        echo "  $FRR_BIN_SEARCH"
+        return 1
+    fi
+
+    # fix /var/run/frr permissions
+    id -u frr 2&gt;/dev/null &gt;/dev/null
+    if [ "$?" = "0" ]; then
+        chown frr $FRR_STATE_DIR
+    fi
+
+    bootdaemon "zebra"
+    if grep -q "^ip route " $FRR_CONF; then
+        bootdaemon "staticd"
+    fi
+    for r in rip ripng ospf6 ospf bgp babel; do
+        if grep -q "^router \\&lt;$${}{r}\\&gt;" $FRR_CONF; then
+            bootdaemon "$${}{r}d"
+        fi
+    done
+
+    if grep -E -q '^[[:space:]]*router[[:space:]]+pim6?[[:space:]]*$' $FRR_CONF; then
+        bootdaemon "pimd"
+    fi
+
+    $FRR_BIN_DIR/vtysh -f $FRR_CONF
+}
+
+if [ "$1" != "zebra" ]; then
+    echo "WARNING: '$1': all FRR daemons are launched by the 'zebra' service!"
+    exit 1
+fi
+confcheck
+bootfrr
+
+# reset interfaces
+% for iface, _, _ , _ in ifaces:
+ip link set dev ${iface.name} down
+sleep 1
+ip link set dev ${iface.name} up
+% endfor
+</template>
+      </templates>
+    </service>
+    <service name="FRRzebra" node="3">
+      <templates>
+        <template name="/usr/local/etc/frr/frr.conf">
+interface eth0
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth1
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth2
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth3
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+router ospf
+  ospf router-id 10.0.1.2
+  network 10.0.1.0/24 area 0
+  network 10.0.3.0/24 area 0
+  network 10.0.6.0/24 area 0
+  network 10.0.9.0/24 area 0
+!
+</template>
+        <template name="frrboot.sh">#!/bin/sh
+# auto-generated by zebra service (frr.py)
+FRR_CONF="${frr_conf}"
+FRR_SBIN_SEARCH="/usr/lib/frr /usr/libexec/frr /usr/local/sbin /usr/sbin"
+FRR_BIN_SEARCH="/usr/bin /usr/local/bin"
+FRR_STATE_DIR="${frr_state_dir}"
+
+searchforprog()
+{
+    prog=$1
+    searchpath=$@
+    ret=
+    for p in $searchpath; do
+        if [ -x $p/$prog ]; then
+            ret=$p
+            break
+        fi
+    done
+    echo $ret
+}
+
+confcheck()
+{
+    CONF_DIR=`dirname $FRR_CONF`
+    # if /etc/frr exists, point /etc/frr/frr.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/frr.conf ]; then
+        ln -s $CONF_DIR/frr.conf /etc/frr/frr.conf
+    fi
+    # if /etc/frr exists, point /etc/frr/vtysh.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/vtysh.conf ]; then
+        ln -s $CONF_DIR/vtysh.conf /etc/frr/vtysh.conf
+    fi
+}
+
+bootdaemon()
+{
+    FRR_SBIN_DIR=$(searchforprog $1 $FRR_SBIN_SEARCH)
+    if [ "z$FRR_SBIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's '$1' daemon not found in search path:"
+        echo "  $FRR_SBIN_SEARCH"
+        return 1
+    fi
+
+    flags=""
+
+    if [ "$1" = "pimd" ] &amp;&amp; \\
+        grep -E -q '^[[:space:]]*router[[:space:]]+pim6[[:space:]]*$' $FRR_CONF; then
+        flags="$flags -6"
+    fi
+
+    if [ "$1" = "ospfd" ]; then
+        flags="$flags --apiserver"
+    fi
+
+    #force FRR to use CORE generated conf file
+    flags="$flags -d"
+    # stdio para /dev/null: sem isto o daemon herda os pipes do comando e o CORE fica à espera
+    $FRR_SBIN_DIR/$1 $flags &gt; /dev/null 2&gt;&amp;1 &lt; /dev/null
+
+    if [ "$?" != "0" ]; then
+        echo "ERROR: FRR's '$1' daemon failed to start!:"
+        return 1
+    fi
+}
+
+bootfrr()
+{
+    FRR_BIN_DIR=$(searchforprog 'vtysh' $FRR_BIN_SEARCH)
+    if [ "z$FRR_BIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's 'vtysh' program not found in search path:"
+        echo "  $FRR_BIN_SEARCH"
+        return 1
+    fi
+
+    # fix /var/run/frr permissions
+    id -u frr 2&gt;/dev/null &gt;/dev/null
+    if [ "$?" = "0" ]; then
+        chown frr $FRR_STATE_DIR
+    fi
+
+    bootdaemon "zebra"
+    if grep -q "^ip route " $FRR_CONF; then
+        bootdaemon "staticd"
+    fi
+    for r in rip ripng ospf6 ospf bgp babel; do
+        if grep -q "^router \\&lt;$${}{r}\\&gt;" $FRR_CONF; then
+            bootdaemon "$${}{r}d"
+        fi
+    done
+
+    if grep -E -q '^[[:space:]]*router[[:space:]]+pim6?[[:space:]]*$' $FRR_CONF; then
+        bootdaemon "pimd"
+    fi
+
+    $FRR_BIN_DIR/vtysh -f $FRR_CONF
+}
+
+if [ "$1" != "zebra" ]; then
+    echo "WARNING: '$1': all FRR daemons are launched by the 'zebra' service!"
+    exit 1
+fi
+confcheck
+bootfrr
+
+# reset interfaces
+% for iface, _, _ , _ in ifaces:
+ip link set dev ${iface.name} down
+sleep 1
+ip link set dev ${iface.name} up
+% endfor
+</template>
+      </templates>
+    </service>
+    <service name="FRRzebra" node="4">
+      <templates>
+        <template name="/usr/local/etc/frr/frr.conf">
+interface eth0
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth1
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth2
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+interface eth3
+    ip ospf network point-to-point
+    ip ospf hello-interval 2
+    ip ospf dead-interval 6
+    ip ospf retransmit-interval 5
+!
+router ospf
+  ospf router-id 10.0.2.2
+  network 10.0.2.0/24 area 0
+  network 10.0.3.0/24 area 0
+  network 10.0.7.0/24 area 0
+  network 10.0.8.0/24 area 0
+!
+</template>
+        <template name="frrboot.sh">#!/bin/sh
+# auto-generated by zebra service (frr.py)
+FRR_CONF="${frr_conf}"
+FRR_SBIN_SEARCH="/usr/lib/frr /usr/libexec/frr /usr/local/sbin /usr/sbin"
+FRR_BIN_SEARCH="/usr/bin /usr/local/bin"
+FRR_STATE_DIR="${frr_state_dir}"
+
+searchforprog()
+{
+    prog=$1
+    searchpath=$@
+    ret=
+    for p in $searchpath; do
+        if [ -x $p/$prog ]; then
+            ret=$p
+            break
+        fi
+    done
+    echo $ret
+}
+
+confcheck()
+{
+    CONF_DIR=`dirname $FRR_CONF`
+    # if /etc/frr exists, point /etc/frr/frr.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/frr.conf ]; then
+        ln -s $CONF_DIR/frr.conf /etc/frr/frr.conf
+    fi
+    # if /etc/frr exists, point /etc/frr/vtysh.conf -&gt; CONF_DIR
+    if [ "$CONF_DIR" != "/etc/frr" ] &amp;&amp; [ -d /etc/frr ] &amp;&amp; [ ! -e /etc/frr/vtysh.conf ]; then
+        ln -s $CONF_DIR/vtysh.conf /etc/frr/vtysh.conf
+    fi
+}
+
+bootdaemon()
+{
+    FRR_SBIN_DIR=$(searchforprog $1 $FRR_SBIN_SEARCH)
+    if [ "z$FRR_SBIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's '$1' daemon not found in search path:"
+        echo "  $FRR_SBIN_SEARCH"
+        return 1
+    fi
+
+    flags=""
+
+    if [ "$1" = "pimd" ] &amp;&amp; \\
+        grep -E -q '^[[:space:]]*router[[:space:]]+pim6[[:space:]]*$' $FRR_CONF; then
+        flags="$flags -6"
+    fi
+
+    if [ "$1" = "ospfd" ]; then
+        flags="$flags --apiserver"
+    fi
+
+    #force FRR to use CORE generated conf file
+    flags="$flags -d"
+    # stdio para /dev/null: sem isto o daemon herda os pipes do comando e o CORE fica à espera
+    $FRR_SBIN_DIR/$1 $flags &gt; /dev/null 2&gt;&amp;1 &lt; /dev/null
+
+    if [ "$?" != "0" ]; then
+        echo "ERROR: FRR's '$1' daemon failed to start!:"
+        return 1
+    fi
+}
+
+bootfrr()
+{
+    FRR_BIN_DIR=$(searchforprog 'vtysh' $FRR_BIN_SEARCH)
+    if [ "z$FRR_BIN_DIR" = "z" ]; then
+        echo "ERROR: FRR's 'vtysh' program not found in search path:"
+        echo "  $FRR_BIN_SEARCH"
+        return 1
+    fi
+
+    # fix /var/run/frr permissions
+    id -u frr 2&gt;/dev/null &gt;/dev/null
+    if [ "$?" = "0" ]; then
+        chown frr $FRR_STATE_DIR
+    fi
+
+    bootdaemon "zebra"
+    if grep -q "^ip route " $FRR_CONF; then
+        bootdaemon "staticd"
+    fi
+    for r in rip ripng ospf6 ospf bgp babel; do
+        if grep -q "^router \\&lt;$${}{r}\\&gt;" $FRR_CONF; then
+            bootdaemon "$${}{r}d"
+        fi
+    done
+
+    if grep -E -q '^[[:space:]]*router[[:space:]]+pim6?[[:space:]]*$' $FRR_CONF; then
+        bootdaemon "pimd"
+    fi
+
+    $FRR_BIN_DIR/vtysh -f $FRR_CONF
+}
+
+if [ "$1" != "zebra" ]; then
+    echo "WARNING: '$1': all FRR daemons are launched by the 'zebra' service!"
+    exit 1
+fi
+confcheck
+bootfrr
+
+# reset interfaces
+% for iface, _, _ , _ in ifaces:
+ip link set dev ${iface.name} down
+sleep 1
+ip link set dev ${iface.name} up
+% endfor
+</template>
+      </templates>
+    </service>
+  </service_configurations>
 </scenario>

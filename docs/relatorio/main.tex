@@ -18,7 +18,7 @@
 \renewcommand{\textfraction}{0.08}
 \renewcommand{\floatpagefraction}{0.8}
 \newcommand{\ott}{\texttt{ott}}
-\newcommand{\ntestes}{286}
+\newcommand{\ntestes}{288}
 
 \pdfpagewidth=210mm
 \pdfpageheight=297mm
@@ -142,9 +142,9 @@ servidores, de que falamos na Secção~\ref{sec:proto}.
 \subsection{Cenários}
 
 Os três cenários do enunciado estão em \texttt{topologies/} (XML do CORE, overlay em JSON e um
-\emph{plano} que diz o que corre em cada nó). O cenário~1 tem quatro nós; o cenário~2, cinco nós
-com dois intermédios ligados em triângulo (o enunciado desenha três;
-ficámos com dois, e as topologias maiores são exercitadas nos cenários~3 e~5); o cenário~3 é a Figura~1 do enunciado, com onze nós overlay
+\emph{plano} que diz o que corre em cada nó). O cenário~1 tem quatro nós; o cenário~2, seis nós
+(servidor, três intermédios e dois clientes), em que um intermédio liga o servidor a outros dois, ligados
+entre si, cada um com o seu cliente; o cenário~3 é a Figura~1 do enunciado, com onze nós overlay
 sobre dez routers FRR com OSPF. A Figura~\ref{fig:cen3} mostra o overlay do cenário~3 e a árvore que o
 \texttt{filme\_a} forma com quatro clientes ativos. Para o requisito de dois servidores com dois fluxos
 distintos acrescentámos o cenário~5, um anel de quatro nós com dois servidores em lados opostos e dois nós
@@ -383,7 +383,7 @@ sinal tenha chegado mais cedo ou mais tarde.
 
 \begin{table}[t]
 \caption{Overlay: mínimo / média / máximo, em segundos. Localhost: 10 a 30 repetições por medida.
-CORE: 10 repetições.}
+CORE: 10 repetições, nos cenários~3 e~2 (este na versão anterior, com cinco nós).}
 \label{tab:e1}
 \centering
 \small
@@ -406,11 +406,10 @@ inclui o processamento em Python. Com 20~ms de atraso em cada sentido numa liga�
 
 \subsection{Rotas e falhas}
 
-A Tabela~\ref{tab:rotas} reúne os ensaios que mais dizem sobre o comportamento das rotas. Em todos os
-casos de reparação com alternativa viável o nó muda de montante no mesmo milissegundo em que deteta a queda,
-e os clientes abaixo perdem zero ou uma imagem. O que custa segundos é a deteção, quando o TCP não
-fecha: no ensaio da ligação cortada, o cliente ficou 6,05~s sem vídeo (121 imagens), quase exatamente
-os 6~s do \emph{timeout}, embora o nó reparasse de imediato depois de o detetar.
+A Tabela~\ref{tab:rotas} reúne os ensaios que mais dizem sobre o comportamento das rotas. Quando o
+nó que perde o montante tem uma alternativa viável, muda logo que deteta a queda. O que custa segundos é a
+deteção, quando o TCP não fecha: no ensaio da ligação cortada, o cliente ficou cerca de 6,6~s sem vídeo, o
+tempo do \emph{timeout}, embora o nó reparasse de imediato depois de o detetar.
 
 \begin{table}[t]
 \caption{Ensaios de rotas no CORE (cenários 2, 3 e 5).}
@@ -421,10 +420,10 @@ os 6~s do \emph{timeout}, embora o nó reparasse de imediato depois de o detetar
 \toprule
 Ensaio & Resultado \\
 \midrule
-Atraso de 20~ms no S1$\rightarrow$O2 (c.~2) & O2 passa para o caminho via O1 uma só vez, 1,7~s depois; 1 imagem perdida; ao retirar o atraso volta ao S1 só ao fim de cerca de 20~s (média móvel do RTT) \\
-Ligação O2--S1 em baixo (c.~2) & deteção por \emph{timeout} aos 5,1 e 6,1~s; O2 repara via O1 sem \texttt{WITHDRAW}; cliente 6,05~s sem vídeo \\
-Queda do O3 (c.~3, O5 a receber) & O5 repara via O7 no mesmo milissegundo; O10 e O11 sem perdas; O4, que só tem o O3 como vizinho, retira a rota \\
-Queda do O7 (c.~3) & O5 repara via O3 em 57~ms; o O6 não tem alternativa viável e retira; o O9 perde 4,7~s até à ronda seguinte \\
+Atraso de 20~ms no O1$\rightarrow$O3 (c.~2) & O3 passa para o caminho via O2 uma só vez, 1,8 a 1,9~s depois; 1 imagem perdida; ao retirar o atraso volta ao O1 ao fim de 12 a 17~s (média móvel do RTT) \\
+Ligação O1--O3 cortada, sem fechar o TCP (c.~2) & deteção por \emph{timeout} entre 4,6 e 6,7~s; O3 repara via O2 sem \texttt{WITHDRAW}; o cliente atrás do O3 perde 131 a 133 imagens ($\approx$6,6~s), o outro nenhuma \\
+Queda do O7 (c.~3) & O5 repara via O3 (O10 e O11 perdem 0 ou 1 imagem); o cliente do O6 (O9) perde 26 a 30 imagens ($\approx$1,5~s); o O8, que só tem o O7, fica sem vídeo até o O7 voltar \\
+Atraso de 20 ou 40~ms no O7$\rightarrow$O5 (c.~3) & O5 passa para o caminho via O6 uma só vez, 1,6 a 1,9~s depois, sem imagens perdidas; volta ao O7 cerca de 17~s depois de retirado o atraso \\
 Queda do servidor e reinício (c.~3) & \texttt{WITHDRAW} chega aos 5 clientes em 3~ms, sem rota fantasma; vídeo de volta em 1 a 2~s depois do reinício \\
 Dois servidores (c.~5), queda do S2 & os fluxos do S1 não perdem nenhuma imagem; o \texttt{filme\_d} volta em cerca de 1~s ao reiniciar o S2 \\
 Réplica (c.~5), queda do S1 & o C5 passa o \texttt{filme\_c} para o S2 em 5~ms e o C1 em 100~ms, sem imagens perdidas \\
@@ -432,10 +431,6 @@ Nó suplente entra (c.~5) & ligado aos vizinhos em 1,2~s; os clientes isolados v
 \bottomrule
 \end{tabular}
 \end{table}
-
-Os ensaios do cenário~3 desta tabela foram feitos antes de fixarmos os custos OSPF descritos adiante, em
-que o O5 podia receber do O3 ou do O7. Mostram o comportamento das reparações, mas a árvore concreta que
-cada ensaio assumia mudou, e por isso o O5 recebe agora sempre do O7.
 
 Quanto à poupança de tráfego, no cenário~3 o \texttt{filme\_a} com quatro clientes (O4, O8, O9 e O10) usa
 9 ligações overlay. Se cada cliente recebesse o seu próprio fluxo, os caminhos somavam 14.
@@ -467,8 +462,10 @@ O que nos preocupa mais é o tamanho das imagens. Cada imagem do filme (8,3~KiB 
 datagrama UDP, que o IP parte em seis fragmentos em média (entre 4 e 10); perdido um fragmento perde-se a
 imagem toda. Com a probabilidade de perda $p$ de um pacote IP, a probabilidade de perder uma imagem de $k$
 fragmentos é $1-(1-p)^k$. Com os tamanhos reais, 1\,\% de perdas dá 6\,\% de imagens perdidas e 10\,\% de
-perdas dá 48\,\%, valor próximo dos 44\,\% que medimos no CORE com \texttt{netem loss 10\%}. Uma melhoria
-óbvia é fragmentar a imagem em pacotes RTP pequenos, como faz o RFC~2435, mas não a fizemos.
+perdas dá 48\,\%, valor próximo dos 44\,\% que medimos no CORE com \texttt{netem loss 10\%}. Dividir a imagem em
+pacotes RTP que caibam num MTU, como faz o RFC~2435, evitaria a fragmentação IP, mas só por si não baixa
+estas perdas, porque perder um pacote continua a estragar a imagem. Para isso seria preciso redundância,
+por exemplo um pacote de paridade por imagem, ou imagens mais pequenas. Não o fizemos.
 
 No cenário~1 isolámos uma ligação: \texttt{netem} na interface do O2 virada para o C2, com o C1 como
 controlo. Com 10\,\% de perdas, um vídeo de imagens mais pequenas (3 a 4~KiB, três fragmentos) perdeu 25 a
@@ -528,7 +525,8 @@ histerese), a métrica só conta a latência de um RTT medido sobre TCP, e uma t
 falha de uma ou duas imagens por causa do RPF estrito. O ficheiro de topologia do bootstrapper é
 estático. Não há autenticação, e o identificador do nó que vai no datagrama não está protegido.
 
-Com mais tempo, faríamos quatro coisas. Fragmentar as imagens em pacotes que caibam num MTU. Medir perdas
+Com mais tempo, faríamos quatro coisas. Dividir as imagens em pacotes que caibam num MTU, com um pacote de
+paridade (XOR) por imagem, que permite recuperar um pacote perdido. Medir perdas
 e \emph{jitter} com sondas UDP próprias e juntá-las à métrica, já que o TCP esconde as perdas e só as
 mostra como RTT maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os
 pôr no ficheiro de topologia. O \texttt{ROUTE\_TEST} foi ensaiado no CORE no cenário~3 (cinco repetições): todos os clientes recebem

@@ -1,5 +1,5 @@
 {
-  "_comment": "Cenário 2: S1, O1, O2, C1, C2 (ligações diretas). O1 regista-se no S1 pelo IP da ligação S1-O1; O2 pelo IP da ligação S1-O2.",
+  "_comment": "Plano do cenário 2 (gerado por gerar_cenario2.py): o que corre em cada nó.",
   "xml": "cenario2.xml",
   "overlay": "cenario2.json",
   "bootstrap": "S1",
@@ -11,31 +11,16 @@
       ]
     },
     "O1": {},
-    "O2": {
-      "core_bootstrap": "10.0.3.21"
-    },
+    "O2": {},
+    "O3": {},
     "C1": {
       "subscribe": [
         "S1:filme_a"
-      ],
-      "bootstrap": null,
-      "neighbors": [
-        "O2"
-      ],
-      "core_neighbors": [
-        "10.0.1.21"
       ]
     },
     "C2": {
       "subscribe": [
         "S1:filme_a"
-      ],
-      "bootstrap": null,
-      "neighbors": [
-        "O1"
-      ],
-      "core_neighbors": [
-        "10.0.0.21"
       ]
     }
   }

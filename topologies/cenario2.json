@@ -1,10 +1,53 @@
 {
-  "_comment": "Cenário 2 (ensaio CORE): S1-O1, S1-O2, O1-O2, O1-C2, O2-C1. Cada nó tem um só 'host': escolhido de modo a que cada ligação seja alcançável a partir de um dos lados (O1->S1, O2->O1, S1->O2, O1->C2, O2->C1).",
+  "_comment": "Cenário 2 do enunciado: S1, três intermédios (O1 ligado ao S1; O2 e O3 ligados a O1 e entre si) e dois clientes (C2 no O2, C1 no O3). O id overlay é igual ao nome do nó no CORE. Gerado por topologies/gerar_cenario2.py.",
   "nodes": {
-    "S1": {"host": "10.0.4.21", "neighbors": ["O1", "O2"]},
-    "O1": {"host": "10.0.2.20", "neighbors": ["O2", "C2"]},
-    "O2": {"host": "10.0.3.20", "neighbors": ["C1"]},
-    "C1": {"host": "10.0.1.20", "neighbors": []},
-    "C2": {"host": "10.0.0.20", "neighbors": []}
+    "S1": {
+      "host": "10.0.4.20",
+      "core": "S1",
+      "neighbors": [
+        "O1"
+      ]
+    },
+    "O1": {
+      "host": "10.0.5.20",
+      "core": "O1",
+      "neighbors": [
+        "O2",
+        "O3",
+        "S1"
+      ]
+    },
+    "O2": {
+      "host": "10.0.6.20",
+      "core": "O2",
+      "neighbors": [
+        "C2",
+        "O1",
+        "O3"
+      ]
+    },
+    "O3": {
+      "host": "10.0.7.20",
+      "core": "O3",
+      "neighbors": [
+        "C1",
+        "O1",
+        "O2"
+      ]
+    },
+    "C1": {
+      "host": "10.0.8.20",
+      "core": "C1",
+      "neighbors": [
+        "O3"
+      ]
+    },
+    "C2": {
+      "host": "10.0.9.20",
+      "core": "C2",
+      "neighbors": [
+        "O2"
+      ]
+    }
   }
 }

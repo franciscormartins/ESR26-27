@@ -84,9 +84,10 @@ PLAN = {
 ORDER = ["S1", "S2", "O1", "O2", "O3", "O4", "O5", "O6", "O7", "C1", "C2", "C3", "C4", "C5"]
 
 
-def build():
-    routers = sorted(ROUTERS, key=lambda r: int(r[1:]))
-    nodes = [(r, "router", ROUTERS[r][1]) for r in routers] + [(h, "PC", HOSTS[h][1]) for h in ORDER]
+def build(routers_at=ROUTERS, hosts_at=HOSTS, router_links=ROUTER_LINKS, order=ORDER, scenario=5):
+    """Underlay com um router FRR por nó de infraestrutura (também usado por ``gerar_cenario2.py``)."""
+    routers = sorted(routers_at, key=lambda r: int(r[1:]))
+    nodes = [(r, "router", routers_at[r][1]) for r in routers] + [(h, "PC", hosts_at[h][1]) for h in order]
     for name, _kind, (x, y) in nodes:
         assert 0 < x < CANVAS[0] and 0 < y < CANVAS[1], f"{name} fora do canvas {CANVAS}"
     ids = {name: i + 1 for i, (name, _k, _p) in enumerate(nodes)}
@@ -99,12 +100,12 @@ def build():
         ifaces[b].append((ib, ip_b, a))
         links.append((a, ia, ip_a, b, ib, ip_b, len(links), delay))
 
-    for a, b, delay in ROUTER_LINKS:
+    for a, b, delay in router_links:
         n = len(links)
         new_link(a, f"10.0.{n}.1", b, f"10.0.{n}.2", delay)
-    for host in ORDER:
+    for host in order:
         n = len(links)
-        new_link(HOSTS[host][0], f"10.0.{n}.1", host, f"10.0.{n}.20", 0)
+        new_link(hosts_at[host][0], f"10.0.{n}.1", host, f"10.0.{n}.20", 0)
 
     root = ET.Element("scenario")
     ET.SubElement(root, "networks")
@@ -121,7 +122,7 @@ def build():
     for a, ia, ip_a, b, ib, ip_b, sub, delay in links:
         link = ET.SubElement(links_el, "link", node1=str(ids[a]), node2=str(ids[b]))
         for tag, iface, ip in (("iface1", ia, ip_a), ("iface2", ib, ip_b)):
-            ET.SubElement(link, tag, id=iface[3:], name=iface, mac=f"00:00:00:aa:05:{mac:02x}", ip4=ip,
+            ET.SubElement(link, tag, id=iface[3:], name=iface, mac=f"00:00:00:aa:{scenario:02d}:{mac:02x}", ip4=ip,
                           ip4_mask="24", ip6=ip6(sub, int(ip.rsplit(".", 1)[1])), ip6_mask="64")
             mac += 1
         ET.SubElement(link, "options", delay=str(delay), bandwidth="0", loss="0.0", dup="0", jitter="0",

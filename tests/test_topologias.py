@@ -118,6 +118,23 @@ class CanvasTest(unittest.TestCase):
                                     f"{d.get('name')} fora do canvas {width}x{height}: ({x:.0f}, {y:.0f})")
 
 
+class Scenario2Test(unittest.TestCase):
+    """Cenário 2 do enunciado: servidor, três nós intermédios e dois clientes, ligados como na figura."""
+
+    def setUp(self):
+        self.graph = symmetric(load(2)[1]["nodes"])
+
+    def test_overlay_matches_the_assignment_figure(self):
+        self.assertEqual({n: sorted(v) for n, v in self.graph.items()},
+                         {"S1": ["O1"], "O1": ["O2", "O3", "S1"], "O2": ["C2", "O1", "O3"],
+                          "O3": ["C1", "O1", "O2"], "C1": ["O3"], "C2": ["O2"]})
+
+    def test_each_access_node_has_an_alternative_path(self):
+        for a, b, client in (("O1", "O2", "C2"), ("O1", "O3", "C1")):
+            cut = {n: {x for x in v if {n, x} != {a, b}} for n, v in self.graph.items()}
+            self.assertEqual(distances(cut, "S1")[client], 4)
+
+
 class Scenario4Test(unittest.TestCase):
     def setUp(self):
         self.xml, self.cfg = load(4)
@@ -284,7 +301,7 @@ class IpPathsTest(unittest.TestCase):
 
     def test_scenarios_with_routers_have_no_equal_cost_ties_except_the_web(self):
         # o cenário 4 (teia) tem empates de propósito; os outros não podem ter
-        for n in (3, 5):
+        for n in (2, 3, 5):
             c = caminhos_ip.abrir(os.path.join(TOPO, f"cenario{n}"))
             self.assertEqual(caminhos_ip.empates(c), [], f"cenário {n}")
 

@@ -191,7 +191,7 @@ ordem de arranque. Ver a secção 7.
 
 **O que acontece numa troca.** O nó envia um `DEACTIVATE` ao montante antigo e um `ACTIVATE` ao novo, e anuncia o
 caminho novo aos vizinhos. Enquanto o novo montante não começa a enviar, o RPF descarta o que chegar do antigo: há
-uma falha curta (uma ou duas imagens). Medimos 1 imagem no cenário 2.
+uma falha curta (uma ou duas imagens). Medimos 1 imagem no cenário 2 (atraso de 20 ms no O1→O3).
 
 ### 4.3 A condição de viabilidade (para não haver ciclos)
 
@@ -237,8 +237,8 @@ que anúncios velhos que ainda andam na rede formem um ciclo fantasma (visto no 
 
 | Pedido | O que acontece | Número para citar |
 |---|---|---|
-| **Matar um nó intermédio com alternativa** (O3 no cenário 3 com o O5 a receber) | o O5 repara no mesmo milissegundo, sem `WITHDRAW`; O10 e O11 sem perdas | 0 imagens |
-| **Matar um intermédio sem alternativa** (O7 com o O6 a depender) | o O6 retira e o O9 fica sem vídeo até à ronda seguinte | ≈ 4,7 s |
+| **Matar um nó intermédio com alternativa** (O7 no cenário 3 com o O5 a receber) | o O5 repara via O3 assim que deteta, sem `WITHDRAW` | 0 ou 1 imagem no O10 e O11 |
+| **A mesma queda, do lado do O6** | o O6 fica sem alternativa estável por instantes e o O9, atrás dele, perde imagens; o O8, que só tem o O7, para | O9: 26 a 30 imagens (≈ 1,5 s) |
 | **Matar o O3, com o O4 a depender dele** | o O4 só tem o O3 como vizinho: não há para onde ir, retira a rota | até o O3 voltar |
 | **Matar um cliente** | o montante retira-o; se era o último do ramo, `DEACTIVATE` sobe e o servidor pára | imediato |
 | **Matar o servidor** | o `WITHDRAW` desce até aos clientes em ≈ 3 ms; sem rota fantasma. Ao reiniciar, a época é maior e o vídeo volta | 1 a 2 s |
@@ -362,7 +362,7 @@ registada e não fecha a ligação (D29).
 ## 10. Resultados para citar
 
 **Overlay** (10 repetições): processo morto detetado em ≈ 0,02 s; reentrada em ≈ 1,9 s; nó congelado em 5 a 7 s;
-substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 em ≈ 2,5 s. RTT no CORE 1 a 2 ms (o `ping` dá 0,1 ms; o resto
+substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 (versão anterior, 5 nós) em ≈ 2,5 s. RTT no CORE 1 a 2 ms (o `ping` dá 0,1 ms; o resto
 é Python); com 20 ms de atraso por lado, 41,1 a 41,6 ms.
 
 **Rotas:** reparação com alternativa no mesmo milissegundo, 0 ou 1 imagem perdida; servidor que cai, `WITHDRAW` aos
@@ -374,7 +374,7 @@ substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 em ≈ 2,5 s. RTT no
 0,7 ms por salto, jitter abaixo de 0,25 ms. Cada imagem (8,3 KiB em média) são seis fragmentos IP, por isso com
 10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 44 %).
 
-**Testes:** 286 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
+**Testes:** 288 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
 localhost.
 
 ---

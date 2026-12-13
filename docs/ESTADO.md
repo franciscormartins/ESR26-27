@@ -2,7 +2,7 @@
 
 > Ficheiro vivo: é atualizado sempre que algo é feito. Serve para saber o ponto da situação,
 > relembrar as decisões e preparar as conversas com os docentes.
-> **Última atualização: 2026-12-06 (D42: caminhos IP únicos no cenário 3; relatório completo; guião de defesa; entrega).**
+> **Última atualização: 2026-12-13 (D43: cenário 2 com 3 intermédios; ensaios 6 e 8 repetidos no CORE; correção no relatório).**
 
 ## 1. Resumo em 30 segundos
 
@@ -22,16 +22,15 @@
   `docs/protocolo.md` §3.8). Validada em localhost e no CORE (cenário 3, cinco repetições, 2026-12-07).
 - **Etapa 4 (streaming):** RTP/MJPEG sobre UDP (`src/ott/streaming/`) e `ott --gui` (Tkinter) para ver o vídeo.
 - **Elemento 1 concluído** e medido com 10 repetições (secção 7). 
-- Testes automáticos: **286 testes**, incluindo nós reais em localhost e 2 servidores × 2 fluxos distintos em simultâneo
+- Testes automáticos: **288 testes**, incluindo nós reais em localhost e 2 servidores × 2 fluxos distintos em simultâneo
   (`tests/test_routetest.py`).
-- **Falta:** a revisão do relatório pelo grupo, o turno e o número do grupo para `make entrega`, e (se houver tempo)
-  repetir no CORE os ensaios 6 e 8 com a D42. O cenário 2 fica com 2 intermédios e o relatório di-lo.
+- **Falta:** a revisão do relatório pelo grupo e a submissão (turno PL2, grupo G25, já no `Makefile`).
 
-- **Relatório e defesa (2026-12-06):** `docs/relatorio/main.tex` é agora o relatório completo em formato LNCS (11 páginas;
+- **Relatório e defesa (2026-12-06):** `docs/relatorio/main.tex` é agora o relatório completo em formato LNCS (11 páginas, máximo 12;
   `make relatorio`), `docs/GUIAO_DEFESA.md` explica o sistema de ponta a ponta para a defesa e `make entrega TURNO=.. GRUPO=..`
   gera `entrega/ESR-TP2-<turno>-<grupo>-{Codigo.zip,Rel.pdf}`. Os nomes e números dos elementos já estão no relatório.
 - **Cenário 3 sem caminhos duplos (D42):** custos OSPF e atraso de base para que cada ligação overlay tenha um só caminho IP
-  (`topologies/caminhos_ip.py`). Árvore e `ROUTE_TEST` confirmados no CORE (2026-12-07); os ensaios 6 e 8 não foram repetidos.
+  (`topologies/caminhos_ip.py`). Árvore e `ROUTE_TEST` confirmados no CORE (2026-12-07); os ensaios 6 e 8 foram repetidos em 2026-12-13.
 
 ## 2. O que está feito (elemento 1)
 
@@ -47,7 +46,7 @@
 | RTT por vizinho entregue ao E2 | ✅ feito (`node.rtt(id)`, `node.rtts()`); ensaiado no CORE, também com atraso (`tc netem`) | `node.py` |
 | Eventos `vizinho_up/down` para o E2 | ✅ feito (`on_neighbor_up/down`) | `node.py` |
 | Testes de saída/entrada de nós com anotação de resultados | ✅ feito: cenários 2 e 3 no CORE e localhost, 10 repetições (secção 7) | `tests/medicoes.py`, `docs/testes-core.md` |
-| Overlay completo no cenário 3 (11 nós) | ✅ ensaiado no CORE com a atribuição anterior; atribuição fiel à Figura 1 decidida em 2026-11-09 (D13), ainda por ensaiar | `topologies/cenario3.*` |
+| Overlay completo no cenário 3 (11 nós) | ✅ ensaiado no CORE com a atribuição anterior; atribuição fiel à Figura 1 (D13), ensaiada no CORE (2026-11-10) | `topologies/cenario3.*` |
 | Relatório: secção do E1 | ✅ integrada no `main.tex`; rever com o grupo | `docs/relatorio/` |
 
 Também feito (apoio ao grupo): topologias CORE dos cenários 1, 2 e 3 (`topologies/*.xml`), com o
@@ -86,7 +85,7 @@ underlay do cenário 3 a funcionar (routers FRR, OSPF; topologia redesenhada em 
 | D27 | Épocas e retirada: o servidor começa as épocas na hora do arranque em ms (+1 por ronda); uma rota retirada por este nó só aceita épocas maiores do que a retirada durante `route_ttl` (retenção), e depois qualquer época (**implementado** em 2026-11-10) | Substitui a regra da D22 "rota sem caminho aceita qualquer época", que no CORE (ensaio 9) deixou anúncios antigos em trânsito formar um ciclo fantasma O6 ↔ O7 que só o tempo de vida desfez (L9). Épocas a partir do relógio mantêm o reinício do servidor imediato sem essa regra. Impacto: formato das mensagens inalterado (só o valor de `epoch` muda), por isso não há problema de compatibilidade; uma retirada só é reaprendida na ronda seguinte; um servidor com o relógio atrasado só é aceite ao fim de `--route-ttl`. |
 | D28 | Envios da tabela de rotas por ordem: as mensagens decididas sob o bloqueio entram nessa altura numa fila única e são enviadas fora do bloqueio, por ordem, uma thread de cada vez (**implementado** em 2026-11-10) | Antes, cada handler enviava depois de libertar o bloqueio, e duas threads podiam trocar a ordem: no CORE (ensaio 9 repetido), um `ACTIVATE` saiu depois do `DEACTIVATE` da troca de montante seguinte e deixou um ramo órfão (L10). Formato das mensagens inalterado. Custo: um envio lento a um vizinho atrasa os envios seguintes de outras threads (já atrasava os da própria thread). |
 | D29 | Uma exceção num handler (rotas, streaming) é registada no log e **não fecha a ligação** ao vizinho; um nó que não é bootstrapper responde `ERROR "este nó não é bootstrapper"` | Um erro de outro módulo não pode derrubar a ligação nem fazer o vizinho dar-nos como caídos; o texto antigo (`nó desconhecido`) enganava quem apontava `-b` a um nó errado. Cobertos por `RobustnessTest`. |
-| D30 | Cenário 4 (`docs/CENARIO4.md`): **rede em teia** de 13 routers (centro, anel interior, anel exterior, raios e ligações radiais), 4 clientes e **dois servidores ligados entre si**, de modo que cada um é caminho de passagem dos fluxos do outro; overlay **só em hosts** com o id igual ao nome do nó no CORE; `S1` e `S2` correm ambos `--serve`; `S1` publica `filme_a` e `filme_b`, `S2` publica `filme_c` e `filme_b` (réplica) | Serve para ver como o programa reage à queda de um servidor (rotas do outro redirecionadas, réplica a salvar o cliente) e para avaliar rotas com atraso, jitter e perdas diferentes (empates de saltos em `C3` e `C4`; ligações diretas para `tc netem` ligação a ligação). Atraso base 0 de propósito (o OSPF reparte por caminhos de custo igual). Gerado por `topologies/gerar_cenario4.py`; coerência XML/JSON e canvas em `tests/test_topologias.py`. **Ainda não aberto no CORE.** |
+| D30 | Cenário 4 (`docs/CENARIO4.md`): **rede em teia** de 13 routers (centro, anel interior, anel exterior, raios e ligações radiais), 4 clientes e **dois servidores ligados entre si**, de modo que cada um é caminho de passagem dos fluxos do outro; overlay **só em hosts** com o id igual ao nome do nó no CORE; `S1` e `S2` correm ambos `--serve`; `S1` publica `filme_a` e `filme_b`, `S2` publica `filme_c` e `filme_b` (réplica) | Serve para ver como o programa reage à queda de um servidor (rotas do outro redirecionadas, réplica a salvar o cliente) e para avaliar rotas com atraso, jitter e perdas diferentes (empates de saltos em `C3` e `C4`; ligações diretas para `tc netem` ligação a ligação). Atraso base 0 de propósito (o OSPF reparte por caminhos de custo igual). Gerado por `topologies/gerar_cenario4.py`; coerência XML/JSON e canvas em `tests/test_topologias.py`. Validado no CORE em 2026-11-10 (testes `ottctl`, depois de refeito). |
 | D31 | Ferramentas de teste **fora do núcleo**: `ott --status-file` (estado de cada nó em JSON, `src/ott/status.py`), `ottctl` (lançar cenários, falhas e atrasos) e um painel web (`src/ott/ctl/`, ver `docs/OTTCTL.md`). Só biblioteca standard; o painel só lê os ficheiros de estado e chama o orquestrador | Lançar 11 nós à mão e ler logs era lento e propenso a erros; o enunciado pede uma tabela de rotas por nó, que agora se vê. Os nós do CORE partilham o sistema de ficheiros do anfitrião: o estado passa por ficheiros, sem rede. Painel só em `127.0.0.1`, pedidos validados (no CORE as ações correm como root dentro dos nós). **Não faz parte da entrega do enunciado.** |
 | D32 | `ott` trata `SIGTERM` como `Ctrl+C` (BYE aos vizinhos, estado final) e repõe o `SIGINT` | Um `kill` normal deixava os vizinhos à espera do timeout (6 s); um processo lançado em segundo plano por uma shell não interativa herda o `SIGINT` ignorado e o `Ctrl+C` não fazia nada. Alteração em `cli.py` (poucas linhas). |
 | D33 | Um nó com `--bind IP` liga-se aos vizinhos a partir desse IP (`node.py`) e o plano de dados UDP respeita o `--bind` (`cli.py`) | Permite correr vários nós na mesma máquina, cada um num IP de loopback (modo `local` do `ottctl`), com o plano de dados a funcionar; sem `--bind` (0.0.0.0, como no CORE) nada muda. |
@@ -99,6 +98,7 @@ underlay do cenário 3 a funcionar (routers FRR, OSPF; topologia redesenhada em 
 | D40 | As rotas **mortas** saem da tabela: sem montante, candidatos, ramos a jusante nem subscritores locais, e retiradas por este nó há mais de `route_ttl` (`RoutingTable.expire`) (**implementado** em 2026-11-19) | Apontado na auditoria (2026-11-18): as entradas nunca eram removidas e os servidores desaparecidos ficavam na tabela e no estado (`status.json`) para sempre. Só sai depois da retenção da D27 (que serve para recusar anúncios antigos), por isso a regra anti-ciclos fantasma não muda; passado esse tempo qualquer época volta a ser aceite, como já acontecia. Uma rota com subscritor local nunca é apagada (o pedido fica pendente). |
 | D41 | **Painel para todos os cenários e para a avaliação** (2026-11-19; ferramentas de teste, fora do enunciado, como a D31): (1) **cada fluxo tem o seu vídeo** (`videos/`, `plan.video_of`): o `filme_a` é o filme real e os outros são vídeos de cor diferente com o nome do fluxo; o mesmo fluxo em dois servidores é o mesmo vídeo; (2) os servidores arrancam com `--route-test 2` (`route_test` no plano) e o painel mostra o **caminho de cada subscrição** (separador *Caminhos*, `state["paths"]`); (3) **obstáculos por troço** (`Orchestrator.hop_netem/hop_set/hop_clear`: a ligação do underlay a meio do caminho IP verdadeiro entre dois nós overlay); (4) **subscrições dos clientes mudam em tempo real** (`set_subscriptions`: pára o nó com BYE e relança-o; persistem em `state.json`; separador *Clientes*, `ottctl subs`); (5) o painel continua **só com o CORE** (decisão do grupo: o modo local fica na linha de comandos, para os testes automáticos); (6) testes **G3–G9** (qualquer cenário) e **N1–N4** (rede, só CORE) que escolhem nós, clientes e troços a partir do caminho medido, e uma demonstração guiada por cenário (`_demo_generic`, cenário 4 com o seu guião mais os passos comuns) | O professor vai querer ver as rotas e como mudam com os obstáculos, o mesmo filme de um servidor e de outro, e todos os cenários, sem depender dos nomes dos nós do cenário 4. Alternativa rejeitada para as subscrições: um canal de controlo no `ott` (`--control-file`) para subscrever sem relançar: mexeria no núcleo; relançar mostra de qualquer forma o BYE e a entrada. O `ott` só ganhou `--route-test` (D39); o resto é `src/ott/ctl/`. Impacto: o plano ganha `videos` e `route_test` (opcionais); nenhum protocolo muda. **Validado só no modo local** (5 cenários, testes G e ensaio visual do painel no Firefox com a página alimentada pelos dados reais); **os obstáculos por troço e os testes N1–N4, que precisam do CORE, estão por ensaiar** (a lógica de escolha da ligação está coberta com um executor simulado). |
 | D42 | **Cenário 3 com um só caminho IP por ligação overlay** (2026-12-06). (1) `cenario3.custos.json` dá custo OSPF 20 às ligações r6–r7, r7–r10 e r8–r10 (`aplicar_frr.py` lê-o e escreve `ip ospf cost` nas interfaces; o `frr.conf` do `cenario3.xml` foi atualizado à mão com as mesmas seis linhas, e a regeneração dá o mesmo resultado); (2) o O5 e o O6 passam a usar o IP da interface r9→r7 (10.0.2.1) e r10→r8 (10.0.3.1), em sub-redes diferentes (antes 10.0.0.1 e 10.0.0.2, na mesma sub-rede r9–r10); (3) a ligação r6–r9 (só a usa a overlay O3–O5) ganha 10 ms de atraso de base (`delay="10000"` no XML). Novo `topologies/caminhos_ip.py` (prevê o caminho IP de cada ligação overlay a partir do XML e assinala empates de custo igual) e `IpPathsTest` em `tests/test_topologias.py` (cenários 3 e 5 sem empates; custos do XML iguais aos do ficheiro; O3–O5 única ligação com atraso de base; o cenário 4 mantém os seus empates) | O docente sugeriu pôr um custo grande num dos caminhos. Tínhamos duas causas diferentes: (a) do O7 havia três caminhos de custo igual até à sub-rede 10.0.0.0/24 (r5–r7–r9, r5–r7–r10, r5–r8–r10) e o kernel reparte-os (ECMP), por isso o caminho IP de uma ligação overlay dependia do par de IPs e o painel desenhava duas linhas; (b) o O5 tinha dois montantes com latências dentro da histerese (O3 1,75 ms, O7 1,5 ms), e a escolha dependia de quem anunciou primeiro (a árvore variava com a ordem de arranque). Com os custos e o atraso, o O5 prefere sempre o O7 e o O3 fica como alternativa. Alternativas rejeitadas: tirar a histerese (cada troca custa imagens; é o desenho, D34) e um custo administrativo por ligação no próprio `ott` (mexia no protocolo e na `RoutingTable` para um problema de topologia). Impacto: **a árvore inicial do O5 passa do O3 para o O7**, por isso os ensaios 6 e 8 do cenário 3 (`docs/ETAPA2.md`) invertem-se (o ensaio 6 mata o O7 e o O5 repara via O3; o `netem` do ensaio 8 vai para a `eth1` do r9, o caminho do O7) e **ficam por repetir no CORE**; não aplicar `tc` à ligação r6–r9 (já tem o `netem` da base: um `tc qdisc replace/del` apaga-o, como na r3–r6 do cenário 5). O protocolo não muda. |
+| D43 | **Cenário 2 como na figura do enunciado** (2026-12-13): S1–O1, O1–{O2, O3}, O2–O3, C2–O2, C1–O3, com um router FRR por nó de infraestrutura (`topologies/gerar_cenario2.py`, que reutiliza o gerador do cenário 5); todos se registam no S1 | A versão anterior tinha só 2 intermédios, abaixo do pedido. Com 3, dois deles deixam de ter ligação direta ao S1, por isso é preciso encaminhamento IP; cada ligação overlay tem um só caminho IP (teste). Substitui a topologia de ligações diretas; o protocolo não muda. Cortar uma ligação entre routers já não corta o overlay (o OSPF contorna): para simular uma falha silenciosa descartam-se os pacotes com `iptables` nos dois nós. |
 
 ## 4. Arquitetura (resumo)
 
@@ -142,7 +142,7 @@ Os handlers recebem `fn(node, neighbor_id, msg)`, em que `neighbor_id` é uma st
 
 ## 6. Como testar
 
-**Suite completa (286 testes, ~65 s):**
+**Suite completa (288 testes, ~67 s):**
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -t .
@@ -267,7 +267,7 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - Em ligações diretas (cenários 1 e 2) os substitutos só podem ser vizinhos já alcançáveis; faz sentido testá-los com routers (cenário 3).
 - RTT ≈ 1–2 ms em CORE sem atraso: inclui processamento em Python (o `ping` dá 0,1 ms); não afeta a comparação entre caminhos.
 - Sem autenticação nem cifra no controlo.
-- O cenário 2 desenhado tem 2 nós intermédios; o enunciado mostra 3 (S1 liga a um só, que se liga aos outros dois).
+- Os ensaios do cenário 2 anteriores a 2026-12-13 (incluindo os de overlay da secção 7) foram feitos na versão de 5 nós, com 2 intermédios (substituída pela D43).
 - Etapa 2: uma retirada pode perder-se se a ligação cair a meio; o tempo de vida (`--route-ttl`, 30 s por omissão) cobre esse caso, mas só ao fim desse tempo. Todos os nós têm de usar o mesmo `--announce-interval`, senão o tempo de vida pode esquecer caminhos válidos.
 - A métrica é só a latência (RTT/2 medido sobre TCP): perdas, jitter e largura de banda não contam; a perda no UDP exigiria sondas UDP próprias (o TCP retransmite e a perda só aparece como RTT maior). Nos primeiros segundos de uma ligação ainda não há RTT: a ligação custa 1 s (comporta-se como saltos) e, quando o RTT aparece, pode haver uma troca única de montante. Depois de anunciar uma época, um caminho mais rápido mas não viável só é adotado na época seguinte (D34).
 - Depois de um `WITHDRAW`, os ramos a jusante são desfeitos e só voltam a abrir quando o caminho é reaprendido (até um intervalo de anúncio, 5 s por omissão); a reparação rápida evita isto quando há alternativa viável.
@@ -291,7 +291,7 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - [x] Repetir no CORE o overlay completo do cenário 3 com a nova atribuição: os 11 nós com exatamente os vizinhos do JSON (2026-11-10, logs `2026-11-10-6`). Os resultados 3, 4, 8 e 11 da secção 7 continuam a ser os da atribuição anterior.
 - [x] Revisão cruzada do `routing.py` (`docs/REVISAO_E2.md`; achados todos resolvidos pelo E2) e testes de robustez do nó (D29), 2026-11-10.
 - [ ] **Grupo:** rever `docs/protocolo.md` (inclui o `BYE reason=duplicate`) e o relatório.
-- [x] Cenário 2: mantido com 2 intermédios, com a justificação no relatório (2026-12-11).
+- [x] Cenário 2: refeito com os 3 intermédios da figura do enunciado e ensaiado no CORE (D43, 2026-12-13).
 
 **Outros elementos (para saber o que depende de nós)**
 - [x] E2 (controlo): tabela de rotas, anúncios, ativação/desativação e reação local a alterações de vizinhos.
@@ -300,7 +300,7 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - [x] E2: candidatos com desempate por RTT, `WITHDRAW` e reparação rápida (passos 5 e 6, 2026-11-09).
 - [x] E2: tempo de vida das rotas (passo 7, 2026-11-09).
 - [x] E2: retirar `seen_announcements` e revisão final da documentação (passos 8 e 9, 2026-11-09).
-- [x] E2: segundo servidor nas topologias (passo 10): cumprido pelo cenário 5 (D37, dois servidores com dois fluxos distintos cada), ensaiado no CORE em 2026-11-18. O cenário 4 (D30) continua por abrir no CORE, mas já não é necessário para o requisito.
+- [x] E2: segundo servidor nas topologias (passo 10): cumprido pelo cenário 5 (D37, dois servidores com dois fluxos distintos cada), ensaiado no CORE em 2026-11-18. O cenário 4 (D30) não é necessário para o requisito.
 - [x] E2: ensaios 1 e 2 no CORE (cenário 1: caminho básico e troço comum partilhado), 2026-11-09.
 - [x] E2: ensaio 4 no CORE (cenário 2: cada cliente usa o caminho mais curto), 2026-11-09.
 - [x] E2: ensaio 6 no CORE (cenário 3: reparação rápida na queda do O3), 2026-11-10, depois da correção D26.
@@ -315,7 +315,7 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - [x] E3: interface de apresentação do vídeo (`ott --gui`, Tkinter) e painel com mosaico de vídeo (`--frame-dir`).
 - [x] E3: medições de streaming em localhost (`tests/medicoes_streaming.py`, 2026-12-06): 0 perdas, ≈ 0,7 ms por salto, jitter < 0,25 ms; fragmentação: imagens de 8,3 KiB = 6,2 fragmentos IP em média, 10 % de perdas de pacotes dão ≈ 48 % de imagens perdidas (previsão com os tamanhos reais; medido no CORE: 44 %, achado B3). Por fazer: medir atraso, perdas e jitter no CORE com `netem`.
 - [x] Etapa 3 (`ROUTE_TEST`): implementada e testada em localhost em 2026-11-19 (D39, `tests/test_routetest.py`, e ensaio com 3 processos `ott` em loopback).
-- [ ] **Cenário 3 (D42):** árvore confirmada no CORE (2026-12-07); falta repetir os ensaios 6 e 8 com a topologia nova.
+- [x] Cenário 3 (D42): ensaios 6 (3×) e 8 (20 ms 1×, 40 ms 3×) repetidos no CORE (2026-12-13).
 - [x] Etapa 3: `ROUTE_TEST` ensaiado no CORE (cenário 3, cinco repetições, 2026-12-07; ver relatório).
 - [x] Requisito 9 com teste automático: 2 servidores × 2 fluxos distintos em simultâneo com nós reais (`TwoServersTwoFlowsTest`).
 - [x] Rotas mortas removidas da tabela (D40) e D36 coberta pelo teste de ausência de ciclos (folhas, 60 sementes).
@@ -329,14 +329,14 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 2. Quantos vizinhos **X** por nó se espera, e quantos nós overlay no cenário 3? Os clientes (folhas) também têm de ter X?
 3. Basta o servidor conhecer o overlay por **ficheiro escrito à mão**, ou querem entrada dinâmica de nós novos?
 4. Podem correr nós overlay **em routers** no CORE (como na Figura 1), dado que o enunciado aconselha só sistemas terminais?
-5. O cenário 2 do enunciado tem 3 intermédios; a nossa topologia de teste tem 2 com um triângulo. Serve?
-6. Dois servidores: são dois nós overlay distintos com anúncios independentes?
-7. Datas e conteúdos das duas avaliações intermédias (5 % + 5 %).
+5. Dois servidores: são dois nós overlay distintos com anúncios independentes?
+6. Datas e conteúdos das duas avaliações intermédias (5 % + 5 %).
 
 ## 11. Registo de alterações
 
 | Data | O que mudou |
 |---|---|
+| 2026-12-13 | **Cenário 2 refeito (D43) e ensaiado no CORE; ensaios 6 e 8 do cenário 3 repetidos; relatório corrigido.** Cenário 2: `ottctl test` passa (G1–G6, G9, N1, N2, N4; G7, G8 e N3 não se aplicam). Corte silencioso O1–O3 (5×): deteção 4,6–6,7 s, O3 repara via O2 sem `WITHDRAW`, C1 perde 131–133 imagens, C2 nenhuma. Atraso de 20 ms no O1→O3 (4×): troca única em 1,8–1,9 s, 1 imagem perdida, regresso 12–17 s depois. No N4 (10 % de perdas) o C1 perdeu 71 % das imagens, acima dos ≈ 47 % esperados; uma só medição, não investigada. Cenário 3, ensaio 6 (3×, queda do O7): O5 repara via O3; O9 perde 26–30 imagens, O10 0, O11 0–1, O8 parado até o O7 voltar. Ensaio 8 (netem no `eth1` do r9, 20 ms 1× e 40 ms 3×): o O5 troca para o **O6** (não para o O3, como previa a D42) uma só vez em 1,6–1,9 s, sem perdas, e volta ao O7 ≈ 17 s depois. Relatório: a fragmentação em pacotes RTP deixa de ser apresentada como solução para as perdas; cenário 2, tabela de rotas e contagem de testes atualizados. 288 testes passam. |
 | 2026-12-11 | **Limpeza da documentação.** Retirados `ETAPA2.md` (histórico; os resultados estão no relatório), `CENARIO4.md` (o cenário continua em `topologies/`) e o índice `docs/README.md`. As referências a esses ficheiros nas entradas antigas deste registo são históricas. |
 | 2026-12-11 | **Auditoria antes da entrega** (revisão do código todo; sem bugs graves no núcleo). Corrigido: (1) um vizinho que reinicia sem a queda ser detetada deixava a subscrição presa (a ligação nova do mesmo iniciador passa a contar como `down`+`up`, `node.py`); (2) um segundo `ottctl up` local perdia os pids dos nós vivos (agora é recusado, tal como um id errado em `--only`); código morto retirado; documentos atualizados. Retirados do repositório: `progex/*.py`, `AUDITORIA.md`, `REVISAO_E2.md`, `ETAPA2_NOTAS.md` e o guião do grupo em PDF (recuperáveis pelo git). 286 testes, só validação local. **Por resolver:** `ottctl events -f` pára aos 300 eventos; o painel perde estado com pedidos durante um teste; no modo CORE do `ottctl` um `vcmd` lento aborta a série e o `down` não passa a SIGKILL; `make dashboard` ignora `BACKEND`; o *jitter* tem um pico quando o *timestamp* RTP dá a volta (~13 h). |
 | 2026-12-06 | **Fecho do trabalho para a entrega.** D42 (cenário 3 com um só caminho IP por ligação overlay: custos OSPF em `cenario3.custos.json`, O5/O6 em sub-redes diferentes, 10 ms na r6–r9; `topologies/caminhos_ip.py`, `aplicar_frr.py` lê os custos; `IpPathsTest`). `tests/medicoes_streaming.py` (atraso por salto, jitter, fragmentação). Relatório completo em LNCS (`docs/relatorio/main.tex`, `llncs.cls` e `aliascnt.sty` copiados para a pasta; substitui `e1_overlay.tex`, que foi retirado). `docs/GUIAO_DEFESA.md`. `tools/empacotar_entrega.py` e alvos `make relatorio`, `make entrega`, `make caminhos`, `make medicoes`. `.gitignore`: `entrega/`, `ott-logs/`. Nada de protocolo alterado. |

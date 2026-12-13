@@ -21,7 +21,7 @@ Overlay aplicacional em Python 3, só com a biblioteca standard (a janela de ví
 | `src/ott/streaming/` | pacotes de vídeo (cabeçalho origem/fluxo/salto + RTP), emissor MJPEG e recetor UDP | 2/4 |
 | `videos/`, `tools/gerar_video_teste.py` | um vídeo MJPEG diferente por fluxo (`filme_b`, `filme_c`, `filme_d`; o `filme_a` é o filme real) para ver de que servidor vem cada janela do painel | apoio aos testes |
 | `progex/movie.Mjpeg` | o vídeo do código de apoio do livro (Kurose), usado como `filme_a` | 4 |
-| `topologies/` | cenários 1–5 (`.json` do overlay, `.xml` do CORE e `.plano.json` do `ottctl`); `aplicar_frr.py` repõe a config do FRR; `gerar_cenario4.py` e `gerar_cenario5.py` geram os cenários 4 e 5 | – |
+| `topologies/` | cenários 1–5 (`.json` do overlay, `.xml` do CORE e `.plano.json` do `ottctl`); `aplicar_frr.py` repõe a config do FRR; `gerar_cenario2.py`, `gerar_cenario4.py` e `gerar_cenario5.py` geram os cenários 2, 4 e 5 | – |
 | `topologies/caminhos_ip.py`, `topologies/cenario3.custos.json` | prevê o caminho IP de cada ligação overlay a partir do XML e assinala empates de custo igual (`make caminhos CEN=cenario3`); os custos OSPF do cenário 3 (D42) | – |
 | `tests/` | testes automáticos (`make unit`) e `medicoes.py` (tempos do overlay em localhost, 10 repetições) e `medicoes_streaming.py` (atraso por salto, jitter e fragmentação do vídeo) | – |
 | `docs/protocolo.md` | especificação das mensagens e interações | 1, 2 |
