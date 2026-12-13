@@ -3,7 +3,7 @@
 Este documento explica o trabalho de ponta a ponta, na ordem em que convém contá-lo: o que é cada coisa,
 o que acontece desde que um cliente pede um vídeo até ele chegar, o que acontece quando algo corre mal,
 porque escolhemos o que escolhemos, e o que dizer (e mostrar) quando o professor pergunta. Os detalhes de
-cada mensagem estão em `protocolo.md`, o estado e as decisões numeradas (D1 a D42) em `ESTADO.md`, e o
+cada mensagem estão em `protocolo.md`, o estado e as decisões numeradas (D1 a D47) em `ESTADO.md`, e o
 relatório em `relatorio/main.tex`.
 
 **Como ler.** Se tens 5 minutos: secções 1 e 2. Se tens uma hora: 1 a 7. A secção 11 tem o roteiro de
@@ -66,7 +66,8 @@ servidor; **destinos a jusante** são os vizinhos a quem reenviamos.
 | `subscriptions.py` | o que o cliente pede e a que servidor (com failover) |
 | `forwarding.py` | recebe/envia UDP, replica pelos destinos ativos, RPF |
 | `routetest.py` | `ROUTE_TEST`: a mensagem da Etapa 3 |
-| `streaming/` | pacote RTP, emissor (`StreamSource`), recetor (`StreamReceiver`, GUI) |
+| `streaming/` | pacote RTP, emissor (`StreamSource`), recetor (`StreamReceiver`, GUI); extras: `fragment.py` e `playout.py` (secção 15) |
+| `feedback.py` | extra opcional: relatórios do recetor até ao servidor (`RECEIVER_REPORT`, secção 15) |
 | `cli.py` | liga as peças (o comando `ott`) |
 | `status.py`, `ctl/` | só para testes e demonstração (`ottctl` e o painel); não são do enunciado |
 
@@ -77,7 +78,7 @@ Portas: **TCP 5000** para o controlo, **UDP 6000** para o vídeo.
 | Cenário | O que é | Serve para |
 |---|---|---|
 | 1 | 4 nós: servidor, intermédio, 2 clientes (ligações diretas) | caminho básico e ramo partilhado |
-| 2 | 5 nós: servidor, 2 intermédios em triângulo, 2 clientes | caminhos alternativos, atraso e queda de ligação |
+| 2 | 6 nós: servidor, 3 intermédios, 2 clientes, com routers FRR (D43) | caminhos alternativos, atraso e queda de ligação |
 | 3 | Figura 1 do enunciado: 11 nós overlay sobre 10 routers FRR/OSPF | o cenário grande |
 | 4 | teia de 13 routers, 2 servidores ligados entre si, réplica | caminhos de custo igual (empates de propósito) |
 | 5 | anel O1..O4, 2 servidores, 2 acessos, suplente O7 | **requisito dos dois servidores com dois fluxos distintos**, réplica |
@@ -128,7 +129,7 @@ servidor nunca sabe quantos clientes tem, só vê os ramos que lhe pedem o fluxo
 ### 3.3 O vídeo (a viagem de volta)
 
 1. A rota do O1 passou a ter destino. A partir da imagem seguinte, o `StreamSource` consegue enviar:
-   cada imagem JPEG vai num pacote RTP (versão 2, tipo 26, número de sequência de 16 bits, *timestamp* de
+   cada imagem JPEG vai (por omissão; ver secção 15) num pacote RTP (versão 2, tipo 26, número de sequência de 16 bits, *timestamp* de
    90 kHz, SSRC aleatório), com um cabeçalho do overlay à frente: `"OT" | versão 2 | origem | fluxo | salto`.
    O campo **salto** leva o id do nó que envia (o O1, neste primeiro envio).
 2. O O1 envia por UDP, para o IP do vizinho, uma cópia para cada destino ativo (aqui, uma só, para o O2).
@@ -302,9 +303,10 @@ Depois: nenhum. O teste `IpPathsTest` garante que o cenário 3 e o 5 não voltam
 ficheiro `.custos.json` e que a O3–O5 é a única ligação overlay com atraso de base (e que o caminho dela é
 r3>r6>r9, o que o enunciado descreve como n9 → n5 → n2).
 
-**No CORE** (2026-12-07), com esta topologia, a árvore do arranque e o `ROUTE_TEST` foram confirmados. Falta repetir os
-ensaios 6 e 8: como o O5 passou do O3 para o O7, invertem (matar o O7 faz o O5 reparar para o O3; o `netem` do ensaio 8
-vai para o r9 `eth1`; não aplicar `tc` à ligação r6–r9, que já leva os 10 ms).
+**No CORE** (2026-12-07), com esta topologia, a árvore do arranque e o `ROUTE_TEST` foram confirmados. Os ensaios 6 e 8
+foram repetidos (2026-12-13): como o O5 passou do O3 para o O7, o ensaio 6 mata o O7 e o O5 repara via O3; no ensaio 8
+(`netem` no r9 `eth1`) o O5 troca uma só vez para o O6, sem perdas, e volta ao O7 ≈ 17 s depois. Não aplicar `tc` à
+ligação r6–r9, que já leva os 10 ms.
 
 **O que dizer se perguntarem se a árvore é determinística.** Nos cenários 3 e 5 desenhámos os custos para que
 a escolha seja clara e não dependa da ordem. Em geral, não: com caminhos quase iguais fica o que chegou primeiro, e
@@ -320,6 +322,7 @@ isso é consequência de querermos estabilidade (a alternativa, sem histerese, o
 - Uma thread por fluxo (`StreamSource`) lê o ficheiro MJPEG em ciclo, empacota em RTP e chama `forwarder.send`.
   Se não houver destinos ativos, não envia.
 - Com `--route-test S` envia o `ROUTE_TEST` a cada S segundos.
+- Opcionais: `--fragment [N]` e `--fec` partem cada imagem em vários pacotes, com paridade (secção 15).
 
 ### Cliente (`ott -i C1 -b IP --subscribe S1:filme_a --gui`)
 - Regista-se, liga-se aos vizinhos, recebe os anúncios.
@@ -328,6 +331,7 @@ isso é consequência de querermos estabilidade (a alternativa, sem histerese, o
 - O `StreamReceiver` vê os pacotes, deteta perdas pelo número de sequência, calcula o jitter, e entrega a imagem a quem
   a mostra (Tkinter com `--gui`, ficheiro com `--frame-dir`).
 - Com `--live` mostra um quadro com recebidos, ritmo, perdidos, vizinho de onde vem e latência.
+- Opcionais: `--playout adaptive|MS` (buffer de playout) e `--receiver-report S` (relatórios até ao servidor), secção 15.
 
 ### Concorrência (para a pergunta "e se duas mensagens chegarem ao mesmo tempo?")
 Há uma thread por vizinho, e os handlers correm nelas. A tabela de rotas tem um lock; **as mensagens que ela decide
@@ -356,6 +360,9 @@ registada e não fecha a ligação (D29).
 | Sem TTL no `ANNOUNCE` | a inundação acaba sozinha (só reenvia quando aprende algo novo) | TTL por mensagem |
 | Escolha de servidor no cliente (réplicas) | sem mensagens novas | anycast nas rotas |
 | Custos OSPF e atraso de base (D42) | cada ligação overlay com um só caminho IP | deixar o ECMP |
+| Paridade XOR opcional (D44) | repõe um fragmento sem esperar por retransmissão | retransmissão; RFC 2435/5109 completos |
+| Playout adaptativo opcional (D45) | ritmo regular com o menor atraso que a rede permita | atraso fixo (também disponível) |
+| Relatórios do recetor por TCP, salto a salto (D46) | o servidor passa a saber como o vídeo chega | RTCP por UDP direto ao servidor |
 
 ---
 
@@ -372,9 +379,10 @@ substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 (versão anterior, 5
 
 **Streaming** (localhost, `tests/medicoes_streaming.py`, cadeia de 3 saltos, 500 imagens): 0 perdas, cerca de
 0,7 ms por salto, jitter abaixo de 0,25 ms. Cada imagem (8,3 KiB em média) são seis fragmentos IP, por isso com
-10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 44 %).
+10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 44 %). Os extras (paridade e playout)
+ainda não têm resultados completos no CORE: ver secção 15.
 
-**Testes:** 288 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
+**Testes:** 389 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
 localhost.
 
 ---
@@ -435,8 +443,11 @@ de um cliente novo é uma mensagem até ao primeiro nó que já recebe o fluxo.
 **Porque o id no datagrama e não o IP?** O IP de origem não é o da ligação TCP quando um router tem várias
 interfaces; falhou no CORE (D26).
 
-**Que perdas aguenta o vídeo?** Pouco: cada imagem tem em média seis fragmentos IP e perder um perde a imagem. Com 1 %
-de perdas, 6 % das imagens. A solução seria fragmentar a imagem em pacotes RTP pequenos (RFC 2435), que não fizemos.
+**Que perdas aguenta o vídeo?** Por omissão, pouco: cada imagem tem em média seis fragmentos IP e perder um perde a
+imagem. Com 1 % de perdas, 6 % das imagens. Como extra, `--fragment` e `--fec` partem a imagem em pacotes RTP e juntam um
+pacote de paridade, que repõe **um** fragmento perdido por imagem; duas perdas na mesma imagem, ou uma rajada, continuam a
+perdê-la. Em teoria, com 10 % de perdas independentes e 7 fragmentos, passa-se de cerca de metade para ≈ 19 % (secção 15;
+a confirmar no CORE).
 
 **E se o relógio do servidor recuar?** A época é a hora; o servidor só seria aceite ao fim de 30 s. É um risco aceite.
 
@@ -452,8 +463,12 @@ uma árvore de distribuição entre aplicações e replica o vídeo. Usamos o OS
 **O que é `ottctl`?** Uma ferramenta nossa para lançar cenários, provocar falhas e correr testes, e o painel web.
 Não faz parte do enunciado.
 
-**O que ficou por fazer?** Fragmentar as imagens, perdas e jitter na métrica, deteção mais rápida de ligações cortadas,
-nós novos sem os pôr no ficheiro, autenticação.
+**O que ficou por fazer?** Proteção contra rajadas (a paridade só repõe um fragmento por imagem), perdas e jitter na
+métrica de encaminhamento (os relatórios do recetor chegam ao servidor mas não mexem nas rotas), deteção mais rápida de
+ligações cortadas, nós novos sem os pôr no ficheiro, autenticação.
+
+**O servidor sabe como o vídeo chega aos clientes?** Só com `--receiver-report S` nos clientes: recebe, por fluxo e cliente,
+perdas, jitter e imagens perdidas e recuperadas (secção 15).
 
 ---
 
@@ -463,7 +478,8 @@ nós novos sem os pôr no ficheiro, autenticação.
 - [ ] CORE com o cenário escolhido em *Start*, 30 s de espera, `ping` do cliente ao servidor.
 - [x] `ROUTE_TEST` ensaiado no CORE (`--route-test 5` num servidor): cada cliente regista `S1>...>Cn`.
 - [x] Cenário 3 com a topologia nova: árvore confirmada no CORE.
-- [ ] Ensaios 6 e 8 invertidos repetidos.
+- [x] Ensaios 6 e 8 invertidos repetidos.
+- [ ] Extras: medições no CORE concluídas (`tools/medir_extras.py`) antes de citar números.
 - [ ] Relatório compilado (`make -C docs/relatorio`), 12 páginas ou menos.
 - [ ] `make entrega` gera `entrega/ESR-TP2-PLx-Gy-Codigo.zip` (editar PL e G no `Makefile` ou passar `TURNO=PL3 GRUPO=G3`).
 
@@ -515,10 +531,11 @@ em ligações físicas partilhadas.
 
 ---
 
-## 15. Extras de streaming: paridade XOR e playout adaptativo
+## 15. Extras de streaming: paridade XOR, playout adaptativo e relatórios
 
-> Decididos em 2026-12-13 (D44 e D45), na branch `extras-streaming`, **por implementar**. Não os apresentar como feitos
-> sem confirmar o estado em `docs/ESTADO.md`. São opcionais: sem as opções, o sistema é o descrito acima.
+> Implementados na branch `extras-streaming` (D44 a D46), ainda fora do `main`, e cobertos por testes automáticos. As
+> medições completas no CORE ainda não existem: os valores de perdas abaixo são teóricos. São opcionais: sem as opções, o
+> sistema é o descrito acima. Ligam-se no `ott` ou com `ottctl up CEN --stream fragment,fec,playout=adaptive,rr=5`.
 
 ### Paridade XOR (`--fragment`, `--fec`)
 
@@ -537,15 +554,35 @@ Cada imagem é partida em `n` pedaços de até 1400 bytes, um por pacote, e junt
 ### Playout adaptativo (`--playout adaptive`)
 
 Os pacotes saem a ritmo certo e chegam a ritmo irregular (jitter). O cliente guarda cada imagem até ao instante
-`t + d + K·v` e só então a mostra:
+`t + d + max(K·v, 10 ms)` e só então a mostra:
 
-- `t` é o timestamp RTP (quando foi gerada) e `r` a hora de chegada;
+- `t` é o timestamp RTP (quando foi gerada) e `r` o instante em que a imagem fica completa (uma observação por imagem);
 - `d`, atraso estimado: `d = (1-a)·d + a·(r - t)`;
 - `v`, variação estimada: `v = (1-b)·v + b·|r - t - d|` (`a = b = 0,1`);
-- `K·v` (K = 4) é a margem: **K maior** dá menos imagens atrasadas e mais atraso.
+- `K·v` (K = 4) é a margem: **K maior** dá menos imagens atrasadas e mais atraso. Os 10 ms mínimos (nossos) cobrem o
+  escalonamento das threads quando quase não há jitter. O atraso acrescentado não passa de 2 s.
 
 Os relógios não estão sincronizados e não faz mal: a diferença entre eles está dentro de `r - t`, logo dentro de `d`, e
 cancela-se. O valor só é recalculado no início de um «surto» e fica fixo durante ele, para o ritmo não oscilar. Na voz há
-silêncios que separam os surtos; no vídeo não, por isso recomeçamos no arranque, com uma fonte nova, depois de uma pausa
-de 1 s ou mais, ou após 3 imagens tardias seguidas. Uma imagem que chega depois do seu instante conta como tardia e não é
-mostrada. `--playout 60` usa antes um atraso fixo de 60 ms, para comparar.
+silêncios que separam os surtos; no vídeo não, por isso (adaptação nossa) recalculamos no arranque, com uma fonte nova
+(SSRC), depois de uma pausa de 1 s ou mais, após 3 imagens tardias seguidas e periodicamente (1 s depois do arranque, depois
+a cada 5 s), para o atraso também poder descer. Cada recálculo dá um pequeno salto no ritmo. Uma imagem que chega depois do
+seu instante conta como tardia e não é mostrada. `--playout 60` usa antes um atraso fixo de 60 ms, para comparar.
+
+### Relatórios do recetor (`--receiver-report S`)
+
+De `S` em `S` segundos o cliente envia, por fluxo, um `RECEIVER_REPORT` (inspirado no RTCP) ao montante; cada nó só o aceita
+de um destino ativo e reenvia-o até ao servidor, que guarda o último por cliente e o mostra no `status` e no painel. Leva
+perdas, jitter, número de sequência e imagens perdidas e recuperadas, contados por emissão (recomeçam se o servidor
+reiniciar). Está desligado por omissão porque um nó da versão anterior fecha a ligação ao receber o tipo novo.
+
+### Se perguntarem pelos limites
+
+A paridade repõe só um fragmento por imagem; o contador de imagens incompletas só avança quando chega outro fragmento; os
+nós intermédios contam perdas por pacote e sobrestimam com reordenação.
+
+### Um defeito que as medições apanharam (D47)
+
+No teste N4 o cliente perdia 71 % das imagens, muito acima dos ≈ 47 % esperados. A causa era a ferramenta de testes: o
+`netem` ficava na ligação de acesso do O3, que o vídeo atravessa duas vezes (≈ 1 − 0,9¹² ≈ 72 %). Corrigido no `ottctl`
+(`hop_link`), o N4 mede 43,9 a 48,4 % (3×).

@@ -2,7 +2,8 @@
 
 Implementação de referência: `src/ott/protocol.py` (formato e validação) e `src/ott/node.py` (comportamento).
 Esta especificação cobre as mensagens do elemento 1 (overlay), o controlo de rotas e o
-encaminhamento de dados da Etapa 2. `ANNOUNCE`, `ACTIVATE`, `DEACTIVATE` e `WITHDRAW` são tratados por
+encaminhamento de dados da Etapa 2, e ainda os extras opcionais de streaming (fragmentação com paridade, §3.6, e
+relatórios do recetor, §3.9). `ANNOUNCE`, `ACTIVATE`, `DEACTIVATE` e `WITHDRAW` são tratados por
 `src/ott/routing.py`; o RTP/JPEG segue por UDP através de `src/ott/forwarding.py`.
 
 ## 1. Transporte e formato
@@ -41,7 +42,7 @@ não depende de o JSON conter ou não quebras de linha e permite rejeitar mensag
 | `WITHDRAW` | nó → vizinhos | `server_id`, `flow`, `epoch` | o nó perdeu o caminho para o fluxo e não tem alternativa viável |
 | `ACTIVATE`, `DEACTIVATE` | nó → vizinho de montante | `server_id`, `flow` (`subscriber_id` opcional, informativo) | abrir/fechar o ramo deste nó para um fluxo (subscrições agregadas) |
 | `ROUTE_TEST` | servidor → árvore do fluxo | `server_id`, `flow`, `seq` (inteiro > 0), `path` (lista de 1 a 64 ids; o servidor é o primeiro) | teste de caminhos (Etapa 3): gerado pelo servidor (`--route-test S`) e reenviado pelos ramos ativos; ver §3.8 |
-| `RECEIVER_REPORT` (**opcional**, D46, por implementar) | cliente → montante → … → servidor | `server_id`, `flow`, `client`, `ssrc`, `fraction_lost`, `lost`, `highest_seq`, `jitter`, `hops` (`frames`, `frames_lost`, `recovered` opcionais) | relatório periódico do recetor (`--receiver-report S`, desligado por omissão); ver §3.9 |
+| `RECEIVER_REPORT` (**opcional**, D46) | cliente → montante → … → servidor | `server_id`, `flow`, `client`, `ssrc`, `fraction_lost`, `lost`, `highest_seq`, `jitter`, `hops` (`frames`, `frames_lost`, `recovered` opcionais) | relatório periódico do recetor (`--receiver-report S`, desligado por omissão); ver §3.9 |
 
 `PING`/`PONG` cumprem o papel do "HELLO/KEEPALIVE (nó, timestamp)" do guião. O `ts` é o relógio
 **monotónico do emissor do PING**; só ele o interpreta (o outro lado limita-se a devolvê-lo),
@@ -192,7 +193,7 @@ Cada identificador ocupa 1 byte de comprimento (1–255) seguido do texto UTF-8.
 versão 1 (sem `salto`), truncados ou com identificadores vazios são rejeitados. Todos os nós
 têm de usar a mesma versão.
 
-**Formato fragmentado e FEC (D44; opcional, decidido em 2026-12-13, por implementar).** O cabeçalho overlay v2 e o
+**Formato fragmentado e FEC (D44; opcional, `src/ott/streaming/fragment.py`).** O cabeçalho overlay v2 e o
 cabeçalho RTP não mudam. Sem opções, o emissor produz exatamente os mesmos bytes: PT 26, marker 0, um JPEG inteiro por
 pacote. Com `--fragment [N]` (servidor; `N` de 64 a 1400 bytes, por omissão 1400) cada imagem segue em vários pacotes RTP,
 e o payload RTP passa a ser um cabeçalho de 8 bytes (`!HBBI`, big-endian) seguido dos dados:
@@ -208,12 +209,20 @@ e o payload RTP passa a ser um cabeçalho de 8 bytes (`!HBBI`, big-endian) segui
 - **PT 97 (paridade, só com `--fec`, que implica fragmentar):** XOR dos `n` fragmentos, cada um preenchido com zeros até
   ao tamanho do maior; segue o último fragmento (`seq + 1`), com `marker = 0`.
 - Todos os pacotes de uma imagem têm o mesmo timestamp RTP e números de sequência consecutivos.
-- `S` não viaja no pacote: o recetor infere-o de um fragmento com `idx < n-1` ou do tamanho da paridade.
+- `S` não viaja no pacote: o recetor deduz-o do comprimento de qualquer fragmento, com `n` e `tamanho`. Um fragmento
+  cujos campos ou comprimento não sejam coerentes (ou cujo PT não corresponda a `idx`) é ignorado.
+- O recetor monta várias imagens em paralelo, aceita qualquer ordem e ignora duplicados. Uma imagem por completar é
+  abandonada ao fim de 1 s ou quando há mais de 8 pendentes, e conta em `incompletas`; a verificação só corre quando
+  chega outro fragmento.
 - **Recuperação:** só quando falta exatamente um fragmento de dados e chegou a paridade: XOR da paridade com os
   restantes, cortado para `S` (no último, para `tamanho - (n-1)*S`). Com duas ou mais perdas a imagem perde-se.
-- O recetor deteta o modo pelo PT. Uma imagem com mais de 255 fragmentos não é enviada (o emissor avisa).
+- O recetor deteta o modo pelo PT. Uma imagem com mais de 255 fragmentos (ou maior que 4 MiB) não é enviada (o emissor
+  avisa e não gasta número de imagem).
 - Os nós intermédios só leem o cabeçalho RTP e reenviam os mesmos bytes: a fragmentação e a paridade são de ponta a ponta,
-  do servidor ao recetor.
+  do servidor ao recetor. As estatísticas deles contam por pacote (número de sequência), não por imagem.
+
+**Playout (D45).** É local ao cliente (`--playout`, `src/ott/streaming/playout.py`): usa o timestamp RTP e o instante em
+que a imagem fica completa, e não muda o formato nem acrescenta mensagens.
 
 Na CLI, `--publish-flow ID` anuncia e publica o MJPEG desse fluxo; `--subscribe
 SERVIDOR:FLUXO` ativa a subscrição. Todos os nós do caminho têm de executar `ott` para
@@ -364,32 +373,39 @@ S1 (origem)            O2                       C1 (cliente)
 - Não altera a tabela de rotas (só a lê) e não há retransmissão: um teste perdido é substituído pelo seguinte.
 - Compatibilidade: um nó antigo (sem handler) ignora o tipo `ROUTE_TEST` sem fechar a ligação.
 
-### 3.9 Relatórios do recetor (`RECEIVER_REPORT`, D46; opcional, por implementar)
+### 3.9 Relatórios do recetor (`RECEIVER_REPORT`, D46; opcional)
 
-Decidido em 2026-12-13. Inspirado nos *receiver reports* do RTCP (RFC 3550), mas enviado como mensagem de controlo (TCP)
+Implementação: `src/ott/feedback.py` (`ReceiverReporter` no cliente, `ReportRelay` nos outros nós). Inspirado nos *receiver reports* do RTCP (RFC 3550), mas enviado como mensagem de controlo (TCP)
 e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo. Só o envia um cliente arrancado com
 `--receiver-report S` (segundos; 0, a omissão, desliga).
 
 | Campo | Tipo/semântica |
 |---|---|
 | `server_id`, `flow` | identificam a rota (strings não vazias) |
-| `client` | id do nó cliente que gera o relatório |
+| `client` | id do cliente que gera o relatório (o do nó, ou o de `--subscriber-id`) |
 | `ssrc` | inteiro ≥ 0, fonte RTP a que o relatório se refere |
 | `fraction_lost` | número de 0 a 1, fração de pacotes perdidos desde o relatório anterior |
-| `lost` | inteiro ≥ 0, pacotes perdidos acumulados |
-| `highest_seq` | inteiro ≥ 0, número de sequência mais alto recebido, estendido |
+| `lost` | inteiro ≥ 0, pacotes perdidos acumulados na emissão atual (esperados − recebidos) |
+| `highest_seq` | inteiro ≥ 0, número de sequência mais alto recebido na emissão atual, estendido |
 | `jitter` | número ≥ 0, em segundos (RFC 3550) |
 | `hops` | inteiro ≥ 0; o cliente envia 0 e cada nó que o reenvia soma 1 |
-| `frames`, `frames_lost`, `recovered` (opcionais) | inteiros ≥ 0, contagens por imagem (recebidas, perdidas, recuperadas pela paridade) |
+| `frames`, `frames_lost`, `recovered` (opcionais) | inteiros ≥ 0, contagens por imagem na emissão atual (entregues, perdidas, recuperadas pela paridade) |
 
-- O cliente envia-o ao seu montante para a rota (`upstream_of(server_id, flow)`).
+- Todas as contagens são **por emissão** (SSRC): recomeçam quando o servidor reinicia. `fraction_lost` refere-se só ao
+  intervalo desde o relatório anterior.
+- O cliente envia um relatório por fluxo ao seu montante para a rota (`upstream_of(server_id, flow)`); um fluxo ainda sem
+  pacotes ou sem montante é saltado.
+- Os nós reencaminham-no sempre, mesmo arrancados sem `--receiver-report`.
 - Cada nó só o aceita de um vizinho que esteja nos destinos ativos da rota (`active_destinations`), incrementa `hops`
   (descarta-o se chegar a 64, `MAX_PATH`) e reenvia-o ao seu montante. O `src` é o do vizinho que reenvia; `client`
   mantém-se.
-- O servidor guarda o último relatório por `(fluxo, cliente)` e mostra-o em `reports[]` do `status.json`.
+- O servidor guarda o último relatório por `(fluxo, cliente)` (no máximo 256; esquece o atualizado há mais tempo) e
+  mostra-o em `reports[]` do `status.json`: `origin`, `flow`, `client`, `loss_pct` (a `fraction_lost` em percentagem),
+  `lost`, `jitter_ms`, `frames`, `frames_lost`, `recovered`, `hops` e `age_s` (segundos desde a receção).
 - Não altera a tabela de rotas e não há confirmação nem retransmissão: o relatório seguinte substitui o perdido.
-- **Compatibilidade:** ao contrário do `ROUTE_TEST`, é um tipo novo, e um nó de uma versão anterior fecha a ligação ao
-  recebê-lo. Por isso está desligado por omissão; para o ligar, todos os nós do caminho têm de ser desta versão.
+- **Compatibilidade:** o tipo não existe nas versões anteriores (incluindo a do `main`), e um nó dessas versões fecha a
+  ligação ao recebê-lo (o `ROUTE_TEST` é diferente: o tipo já estava reservado). Por isso está desligado por omissão; para
+  o ligar, todos os nós do caminho têm de ser desta versão.
 
 ## 4. Interface para os outros módulos (`OverlayNode`)
 
@@ -415,6 +431,9 @@ e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo
 | `DUPLICATE_GRACE` | 3 s | tempo para a ligação vencedora chegar depois de o vizinho fechar uma duplicada |
 | `--announce-interval` | 5 s | intervalo entre rondas de `ANNOUNCE`; igual em todos os nós |
 | `--route-test` | 0 (não gera) | intervalo (s) entre `ROUTE_TEST` gerados pelo servidor, por fluxo publicado |
+| `--fragment [N]` / `--fec` | desligados | fragmentos de `N` bytes (64 a 1400) e paridade XOR, no servidor (§3.6) |
+| `--playout adaptive\|MS` / `--playout-k` | desligado / 4 | buffer de playout no cliente (atraso fixo até 2000 ms) |
+| `--receiver-report` | 0 (não envia) | intervalo (s) entre relatórios do recetor (§3.9) |
 | `--route-ttl` (`route_ttl`) | 6 × intervalo (30 s) | tempo sem anúncios ao fim do qual um candidato é esquecido; tem de ser maior que o intervalo |
 | `delay_hysteresis` / `delay_min_gain` | 20 % / 1 ms | melhoria mínima de latência para trocar de montante; metade disto conta como empate (decidem os saltos) |
 | `min_link_delay` | 0,1 ms | custo mínimo de uma ligação (RTT/2 abaixo disto conta como 0,1 ms) |
@@ -437,6 +456,9 @@ e encaminhado salto a salto até ao servidor, no sentido contrário ao do vídeo
   alternativa, os ramos só reabrem quando o caminho é reaprendido (até um intervalo de
   anúncio); todos os nós têm de usar o mesmo `--announce-interval`; `ACTIVATE`/`DEACTIVATE`
   não têm confirmação; o servidor não conhece os clientes individuais (subscrições agregadas).
+- Extras de streaming (D44–D46): a paridade recupera um só fragmento por imagem; `incompletas` só atualiza quando chega
+  outro fragmento; os nós intermédios contam `perdidos` por pacote e sobrestimam com reordenação; cada recálculo do
+  offset de playout dá um pequeno salto.
 - O vizinho de entrada de um datagrama UDP é identificado pelo id no campo `salto` (D26),
   sem autenticação: um nó pode declarar o id de outro.
 

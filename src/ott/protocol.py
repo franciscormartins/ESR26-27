@@ -66,6 +66,20 @@ def _is_nonnegative_int(v):
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
+# Limites do RECEIVER_REPORT: a origem guarda o que recebe, por isso não basta o tipo estar certo.
+def _is_label(v):
+    """Identificador curto e imprimível (sem caracteres de controlo nem surrogates)."""
+    return isinstance(v, str) and 0 < len(v) <= 255 and v.isprintable()
+
+
+def _is_counter(v):
+    return _is_nonnegative_int(v) and v < 1 << 63
+
+
+def _is_jitter(v):
+    return _is_num(v) and 0 <= v <= 3600
+
+
 def _is_fraction(v):
     return _is_num(v) and 0 <= v <= 1
 
@@ -109,10 +123,10 @@ REQUIRED = {
                          "path": _is_path},
     # D46: perdas por pacote RTP; jitter em segundos; hops conta os nós que o reenviaram
     MsgType.RECEIVER_REPORT: {
-        "server_id": _is_str, "flow": _is_str, "client": _is_str,
-        "ssrc": _is_nonnegative_int, "fraction_lost": _is_fraction,
-        "lost": _is_nonnegative_int, "highest_seq": _is_nonnegative_int,
-        "jitter": _is_nonnegative_num, "hops": _is_nonnegative_int,
+        "server_id": _is_label, "flow": _is_label, "client": _is_label,
+        "ssrc": _is_counter, "fraction_lost": _is_fraction,
+        "lost": _is_counter, "highest_seq": _is_counter,
+        "jitter": _is_jitter, "hops": _is_counter,
     },
 }
 
@@ -125,9 +139,8 @@ OPTIONAL = {
     # atraso acumulado desde o servidor (s); ausente = desconhecido (infinito)
     MsgType.ANNOUNCE: {"delay": _is_nonnegative_num},
     # contagens por imagem (recebidas, perdidas, recuperadas pela paridade)
-    MsgType.RECEIVER_REPORT: {"frames": _is_nonnegative_int,
-                              "frames_lost": _is_nonnegative_int,
-                              "recovered": _is_nonnegative_int},
+    MsgType.RECEIVER_REPORT: {"frames": _is_counter, "frames_lost": _is_counter,
+                              "recovered": _is_counter},
 }
 
 

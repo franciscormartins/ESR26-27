@@ -2,7 +2,7 @@
 
 > Ficheiro vivo: é atualizado sempre que algo é feito. Serve para saber o ponto da situação,
 > relembrar as decisões e preparar as conversas com os docentes.
-> **Última atualização: 2026-12-13 (D44–D46: extras de streaming decididos na branch `extras-streaming`, por implementar; comparação com o PIM no guião de defesa).**
+> **Última atualização: 2026-12-13 (D44–D46 implementadas na branch `extras-streaming`; D47: corrigido o obstáculo por troço do `ottctl`; medições completas dos extras no CORE por concluir).**
 
 ## 1. Resumo em 30 segundos
 
@@ -22,9 +22,13 @@
   `docs/protocolo.md` §3.8). Validada em localhost e no CORE (cenário 3, cinco repetições, 2026-12-07).
 - **Etapa 4 (streaming):** RTP/MJPEG sobre UDP (`src/ott/streaming/`) e `ott --gui` (Tkinter) para ver o vídeo.
 - **Elemento 1 concluído** e medido com 10 repetições (secção 7). 
-- Testes automáticos: **288 testes**, incluindo nós reais em localhost e 2 servidores × 2 fluxos distintos em simultâneo
+- **Extras de streaming, na branch `extras-streaming` (ainda não no `main`), todos desligados por omissão:**
+  fragmentação com paridade XOR (`--fragment`, `--fec`, D44), playout fixo ou adaptativo (`--playout`, D45) e relatórios
+  do recetor até ao servidor (`--receiver-report`, D46). Ligam-se também com `ottctl up --stream` e medem-se com
+  `tools/medir_extras.py`. Implementados e cobertos por testes; as medições completas no CORE estão por concluir.
+- Testes automáticos: **389 testes**, incluindo nós reais em localhost e 2 servidores × 2 fluxos distintos em simultâneo
   (`tests/test_routetest.py`).
-- **Falta:** a revisão do relatório pelo grupo e a submissão (turno PL2, grupo G25, já no `Makefile`).
+- **Falta:** as medições dos extras no CORE, a revisão do relatório pelo grupo e a submissão (turno PL2, grupo G25, já no `Makefile`).
 
 - **Relatório e defesa (2026-12-06):** `docs/relatorio/main.tex` é agora o relatório completo em formato LNCS (11 páginas, máximo 12;
   `make relatorio`), `docs/GUIAO_DEFESA.md` explica o sistema de ponta a ponta para a defesa e `make entrega TURNO=.. GRUPO=..`
@@ -99,9 +103,10 @@ underlay do cenário 3 a funcionar (routers FRR, OSPF; topologia redesenhada em 
 | D41 | **Painel para todos os cenários e para a avaliação** (2026-11-19; ferramentas de teste, fora do enunciado, como a D31): (1) **cada fluxo tem o seu vídeo** (`videos/`, `plan.video_of`): o `filme_a` é o filme real e os outros são vídeos de cor diferente com o nome do fluxo; o mesmo fluxo em dois servidores é o mesmo vídeo; (2) os servidores arrancam com `--route-test 2` (`route_test` no plano) e o painel mostra o **caminho de cada subscrição** (separador *Caminhos*, `state["paths"]`); (3) **obstáculos por troço** (`Orchestrator.hop_netem/hop_set/hop_clear`: a ligação do underlay a meio do caminho IP verdadeiro entre dois nós overlay); (4) **subscrições dos clientes mudam em tempo real** (`set_subscriptions`: pára o nó com BYE e relança-o; persistem em `state.json`; separador *Clientes*, `ottctl subs`); (5) o painel continua **só com o CORE** (decisão do grupo: o modo local fica na linha de comandos, para os testes automáticos); (6) testes **G3–G9** (qualquer cenário) e **N1–N4** (rede, só CORE) que escolhem nós, clientes e troços a partir do caminho medido, e uma demonstração guiada por cenário (`_demo_generic`, cenário 4 com o seu guião mais os passos comuns) | O professor vai querer ver as rotas e como mudam com os obstáculos, o mesmo filme de um servidor e de outro, e todos os cenários, sem depender dos nomes dos nós do cenário 4. Alternativa rejeitada para as subscrições: um canal de controlo no `ott` (`--control-file`) para subscrever sem relançar: mexeria no núcleo; relançar mostra de qualquer forma o BYE e a entrada. O `ott` só ganhou `--route-test` (D39); o resto é `src/ott/ctl/`. Impacto: o plano ganha `videos` e `route_test` (opcionais); nenhum protocolo muda. **Validado só no modo local** (5 cenários, testes G e ensaio visual do painel no Firefox com a página alimentada pelos dados reais); **os obstáculos por troço e os testes N1–N4, que precisam do CORE, estão por ensaiar** (a lógica de escolha da ligação está coberta com um executor simulado). |
 | D42 | **Cenário 3 com um só caminho IP por ligação overlay** (2026-12-06). (1) `cenario3.custos.json` dá custo OSPF 20 às ligações r6–r7, r7–r10 e r8–r10 (`aplicar_frr.py` lê-o e escreve `ip ospf cost` nas interfaces; o `frr.conf` do `cenario3.xml` foi atualizado à mão com as mesmas seis linhas, e a regeneração dá o mesmo resultado); (2) o O5 e o O6 passam a usar o IP da interface r9→r7 (10.0.2.1) e r10→r8 (10.0.3.1), em sub-redes diferentes (antes 10.0.0.1 e 10.0.0.2, na mesma sub-rede r9–r10); (3) a ligação r6–r9 (só a usa a overlay O3–O5) ganha 10 ms de atraso de base (`delay="10000"` no XML). Novo `topologies/caminhos_ip.py` (prevê o caminho IP de cada ligação overlay a partir do XML e assinala empates de custo igual) e `IpPathsTest` em `tests/test_topologias.py` (cenários 3 e 5 sem empates; custos do XML iguais aos do ficheiro; O3–O5 única ligação com atraso de base; o cenário 4 mantém os seus empates) | O docente sugeriu pôr um custo grande num dos caminhos. Tínhamos duas causas diferentes: (a) do O7 havia três caminhos de custo igual até à sub-rede 10.0.0.0/24 (r5–r7–r9, r5–r7–r10, r5–r8–r10) e o kernel reparte-os (ECMP), por isso o caminho IP de uma ligação overlay dependia do par de IPs e o painel desenhava duas linhas; (b) o O5 tinha dois montantes com latências dentro da histerese (O3 1,75 ms, O7 1,5 ms), e a escolha dependia de quem anunciou primeiro (a árvore variava com a ordem de arranque). Com os custos e o atraso, o O5 prefere sempre o O7 e o O3 fica como alternativa. Alternativas rejeitadas: tirar a histerese (cada troca custa imagens; é o desenho, D34) e um custo administrativo por ligação no próprio `ott` (mexia no protocolo e na `RoutingTable` para um problema de topologia). Impacto: **a árvore inicial do O5 passa do O3 para o O7**, por isso os ensaios 6 e 8 do cenário 3 (`docs/ETAPA2.md`) invertem-se (o ensaio 6 mata o O7 e o O5 repara via O3; o `netem` do ensaio 8 vai para a `eth1` do r9, o caminho do O7) e **ficam por repetir no CORE**; não aplicar `tc` à ligação r6–r9 (já tem o `netem` da base: um `tc qdisc replace/del` apaga-o, como na r3–r6 do cenário 5). O protocolo não muda. |
 | D43 | **Cenário 2 como na figura do enunciado** (2026-12-13): S1–O1, O1–{O2, O3}, O2–O3, C2–O2, C1–O3, com um router FRR por nó de infraestrutura (`topologies/gerar_cenario2.py`, que reutiliza o gerador do cenário 5); todos se registam no S1 | A versão anterior tinha só 2 intermédios, abaixo do pedido. Com 3, dois deles deixam de ter ligação direta ao S1, por isso é preciso encaminhamento IP; cada ligação overlay tem um só caminho IP (teste). Substitui a topologia de ligações diretas; o protocolo não muda. Cortar uma ligação entre routers já não corta o overlay (o OSPF contorna): para simular uma falha silenciosa descartam-se os pacotes com `iptables` nos dois nós. |
-| D44 | **Fragmentação RTP com paridade XOR (FEC), opcional** (decidido em 2026-12-13, por implementar). `--fragment [N]` (N de 64 a 1400, omissão 1400) e `--fec` (implica fragmentar) no servidor; payload com cabeçalho de 8 B `!HBBI` (imagem, índice, n, tamanho), PT 96 nos dados e PT 97 na paridade (`protocolo.md` §3.6). Sem as opções os bytes são os mesmos de hoje (PT 26). Recupera um fragmento perdido por imagem. Novo `src/ott/streaming/fragment.py` | Cada imagem (8,3 KiB em média) são seis fragmentos IP e perder um perde a imagem (com 10 % de perdas, ≈ 48 % das imagens). Fragmentar sozinho não ajuda; serve para a paridade poder repor um pedaço (teoria a 10 %: ≈ 19 %, por medir). Alternativas rejeitadas: retransmissão (atraso; a imagem já passou) e RFC 2435/5109 completos (mais complexos do que o necessário). Impacto: os cabeçalhos overlay e RTP, o controlo e o `forwarding.py` não mudam; o recetor deteta o modo pelo PT; custa mais um pacote por imagem; um recetor antigo não lê PT 96/97. Contra perdas em rajada o ganho é menor. |
-| D45 | **Playout adaptativo no cliente, opcional** (decidido em 2026-12-13, por implementar). `--playout adaptive|MS` e `--playout-k K` (omissão 4): cada imagem é mostrada em `t + d + K·v`, com `d` (atraso) e `v` (variação) por médias móveis exponenciais; o offset fixa-se no início de cada surto (arranque, SSRC novo, pausa ≥ 1 s ou 3 imagens tardias seguidas). Novo `src/ott/streaming/playout.py`; desligado, a imagem é entregue logo que chega, como hoje | O jitter da rede passa para o ecrã; um buffer troca um pouco de atraso por um ritmo regular. Alternativa: atraso fixo (também disponível, `--playout MS`), que sobra com a rede calma e falta com ela instável. Os 3 atrasos seguidos são uma adaptação nossa, porque o vídeo não tem silêncios como a voz. Não precisa de relógios sincronizados; nenhum protocolo muda. |
-| D46 | **Relatórios do recetor (`RECEIVER_REPORT`), opcionais** (decidido em 2026-12-13, por implementar). `--receiver-report S` no cliente (0, a omissão, desliga); perdas, jitter e sequência sobem salto a salto pelo montante até ao servidor; só se aceitam de um destino ativo, com limite de 64 saltos (`protocolo.md` §3.9). Novo `src/ott/feedback.py`; o servidor guarda o último por (fluxo, cliente) em `status.json` | O servidor não sabe como o vídeo chega aos clientes (só vê os ramos); é o papel dos relatórios RTCP. Alternativas rejeitadas: RTCP por UDP direto ao servidor (o underlay entre nós não é o overlay) e usar os relatórios na métrica das rotas (fora do âmbito; não altera a `RoutingTable`). Compatibilidade: um nó antigo fecha a ligação ao receber o tipo novo, por isso está desligado por omissão e, ligado, exige todos os nós nesta versão. |
+| D44 | **Fragmentação RTP com paridade XOR (FEC), opcional** (2026-12-13). `--fragment [N]` (N de 64 a 1400, omissão 1400) e `--fec` (implica fragmentar) no servidor; payload com cabeçalho de 8 B `!HBBI` (imagem, índice, n, tamanho), PT 96 nos dados e PT 97 na paridade (`protocolo.md` §3.6). Sem as opções os bytes são os mesmos de hoje (PT 26). Recupera um fragmento perdido por imagem. Novo `src/ott/streaming/fragment.py` | Cada imagem (8,3 KiB em média) são seis fragmentos IP e perder um perde a imagem (com 10 % de perdas, ≈ 48 % das imagens). Fragmentar sozinho não ajuda; serve para a paridade poder repor um pedaço (teoria a 10 %, com 7 fragmentos: ≈ 19 %; a confirmar no CORE). Alternativas rejeitadas: retransmissão (atraso; a imagem já passou) e RFC 2435/5109 completos (mais complexos do que o necessário). Impacto: os cabeçalhos overlay e RTP, o controlo e o `forwarding.py` não mudam; o recetor deteta o modo pelo PT; custa mais um pacote por imagem; um recetor antigo não lê PT 96/97. Contra perdas em rajada o ganho é menor. |
+| D45 | **Playout adaptativo no cliente, opcional** (2026-12-13). `--playout adaptive\|MS` (MS acima de 0 e até 2000) e `--playout-k K` (omissão 4): cada imagem é mostrada em `t + d + max(K·v, 10 ms)`, com `d` (atraso) e `v` (variação) por médias móveis exponenciais (α = β = 0,1), **uma observação por imagem completa** (no instante em que chega o último pacote necessário); atraso acrescentado limitado a 2 s. O offset é fixo durante um surto e só se recalcula no arranque, com um SSRC novo, após uma pausa ≥ 1 s, ao fim de 3 imagens tardias seguidas e periodicamente (a primeira revisão 1 s depois do arranque, depois a cada 5 s). Com atraso fixo, o offset só muda com um SSRC novo. Novo `src/ott/streaming/playout.py`; desligado, a imagem é entregue logo que está completa | O jitter da rede passa para o ecrã; um buffer troca um pouco de atraso por um ritmo regular. Alternativa: atraso fixo (também disponível, `--playout MS`), que sobra com a rede calma e falta com ela instável. **Adaptações nossas** ao algoritmo da voz (Kurose, 9.3): o vídeo não tem silêncios, por isso o surto novo sai das regras acima (a revisão periódica serve para o atraso também poder descer); a margem mínima de 10 ms cobre o escalonamento das threads quando quase não há jitter (`K·v` ínfimo); observa-se uma vez por imagem e não por pacote, porque a imagem só pode ser mostrada quando está completa. Não precisa de relógios sincronizados; nenhum protocolo muda. |
+| D46 | **Relatórios do recetor (`RECEIVER_REPORT`), opcionais** (2026-12-13). `--receiver-report S` no cliente (0, a omissão, desliga); perdas, jitter, sequência e contagens por imagem sobem salto a salto pelo montante até ao servidor; só se aceitam de um destino ativo, com limite de 64 saltos (`protocolo.md` §3.9). As contagens são **da emissão atual** (SSRC): recomeçam quando o servidor reinicia; `fraction_lost` refere-se ao intervalo desde o relatório anterior. Novo `src/ott/feedback.py`; o servidor guarda o último por (fluxo, cliente), no máximo 256, e mostra-os em `reports[]` do `status.json` | O servidor não sabe como o vídeo chega aos clientes (só vê os ramos); é o papel dos relatórios RTCP. Alternativas rejeitadas: RTCP por UDP direto ao servidor (o underlay entre nós não é o overlay) e usar os relatórios na métrica das rotas (fora do âmbito; não altera a `RoutingTable`). Compatibilidade: um nó do `main` (sem este tipo) fecha a ligação ao recebê-lo, por isso está desligado por omissão e, ligado, exige todos os nós do caminho nesta versão. |
+| D47 | **Obstáculo num troço sem ligação entre routers: acesso do nó folha** (2026-12-13; ferramenta de teste, `Orchestrator.hop_link`, altera a D41). Quando o caminho IP entre os dois nós do troço não tem uma ligação entre dois routers, o `netem` vai para a ligação de acesso do nó folha (o que só tem um vizinho no overlay; se não houver um só, o segundo nó do troço); numa ligação a um switch mantém-se a primeira | Explica os 71 % de imagens perdidas no N4 (cenário 2): o `netem` estava no acesso do O3, que o vídeo atravessa duas vezes (a receber e a reenviar), logo ≈ 1 − 0,9¹² ≈ 72 %. Era um defeito do `ottctl`, não do overlay. Corrigido, o N4 mede 43,9–48,4 % (3×), de acordo com ≈ 47 % numa só travessia. Os testes N4 e B3 passam a contar as travessias e a ajustar o intervalo esperado aos extras ligados. |
 
 ## 4. Arquitetura (resumo)
 
@@ -114,7 +119,10 @@ src/ott/routing.py      modelo de rotas, anúncios, subscrições e destinos ati
 src/ott/subscriptions.py subscrições locais, com escolha de servidor e failover (D38)
 src/ott/routetest.py    ROUTE_TEST: teste dos percursos pela árvore dos fluxos (Etapa 3, D39)
 src/ott/forwarding.py   encaminhamento dos pacotes RTP/JPEG por UDP
-src/ott/streaming/      empacotamento RTP, emissor MJPEG e estatísticas do recetor
+src/ott/streaming/      empacotamento RTP, emissor MJPEG, recetor e estatísticas;
+                        fragment.py (fragmentos e paridade XOR, D44), playout.py (buffer de playout, D45)
+src/ott/feedback.py     RECEIVER_REPORT: relatórios do recetor até ao servidor (D46)
+tools/medir_extras.py   medições dos extras no CORE (cenário 2)
 src/ott/live.py         vista compacta na consola (ott --live)
 src/ott/status.py       estado de um nó em JSON (ott --status-file), para o ottctl e o painel
 src/ott/ctl/            ottctl: orquestração dos cenários e painel web (bin/ottctl); docs/OTTCTL.md
@@ -145,7 +153,7 @@ Os handlers recebem `fn(node, neighbor_id, msg)`, em que `neighbor_id` é uma st
 
 ## 6. Como testar
 
-**Suite completa (288 testes, ~67 s):**
+**Suite completa (389 testes):**
 
 ```sh
 PYTHONPATH=src python3 -m unittest discover -s tests -t .
@@ -156,6 +164,21 @@ PYTHONPATH=src python3 -m unittest discover -s tests -t .
 ```sh
 PYTHONPATH=src python3 tests/medicoes.py 10            # todas, 10 repetições
 PYTHONPATH=src python3 tests/medicoes.py 10 substituto # só uma (morte|substituto|simultaneo|bootstrapper)
+```
+
+**Extras de streaming** (D44–D46):
+
+```sh
+PYTHONPATH=src python3 -m unittest tests.test_fragment tests.test_playout tests.test_feedback -v
+```
+
+**Medições dos extras no CORE** (abrir antes o `cenario2` e fazer *Start*; o C1 é o cliente com `netem`, o C2 o de
+controlo; E1: perdas de 1, 5 e 10 % sem extras, com fragmentação e com FEC; E2: atraso e jitter sem playout, com atraso
+fixo de 60 ms e adaptativo; E3: combinado; resultados em `ott-logs/extras/`):
+
+```sh
+python3 tools/medir_extras.py --dry-run     # plano, interface e teoria; não precisa do CORE
+python3 tools/medir_extras.py               # tudo; retoma o que já estiver feito (--novo recomeça)
 ```
 
 **Tabela de rotas e anúncios:**
@@ -284,6 +307,16 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - `ROUTE_TEST` (D39): sem retransmissão nem relógios sincronizados; só mostra o caminho percorrido (não mede atraso).
 - Limitações menores da Etapa 2 (auditoria 2026-11-18, por resolver): a propagação não reage a mudanças só de atraso com o mesmo montante e saltos (os vizinhos só veem a latência nova na ronda seguinte); um anúncio vindo de um vizinho que é destino a jusante é descartado antes de atualizar o candidato; `handle_activate` sobre uma rota desconhecida devolve `False` sem avisar quem pediu.
 
+**Extras de streaming (D44–D46):**
+
+- A paridade XOR recupera só **um fragmento por imagem**; duas perdas na mesma imagem, ou uma rajada, perdem-na.
+- O contador `incompletas` só avança quando chega outro fragmento (é nessa altura que as imagens antigas expiram, ao fim
+  de 1 s ou com mais de 8 por completar); se o fluxo parar, a última imagem incompleta não é contada.
+- Os nós intermédios contam `perdidos` **por pacote** (número de sequência RTP), não por imagem, e sobrestimam quando há
+  reordenação. O recetor conta por imagem e, à parte, por pacote (esperados − recebidos, sem esse erro).
+- Cada recálculo do offset de playout dá um pequeno salto no ritmo das imagens.
+- Os relatórios do recetor não têm confirmação e não alimentam a métrica das rotas.
+
 ## 9. Por fazer
 
 **Elemento 1**
@@ -295,6 +328,12 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 - [x] Revisão cruzada do `routing.py` (`docs/REVISAO_E2.md`; achados todos resolvidos pelo E2) e testes de robustez do nó (D29), 2026-11-10.
 - [ ] **Grupo:** rever `docs/protocolo.md` (inclui o `BYE reason=duplicate`) e o relatório.
 - [x] Cenário 2: refeito com os 3 intermédios da figura do enunciado e ensaiado no CORE (D43, 2026-12-13).
+
+**Extras de streaming (branch `extras-streaming`)**
+- [x] Implementar D44, D45 e D46, com testes e opções no `ott` e no `ottctl` (2026-12-13).
+- [x] Investigar e corrigir os 71 % de perdas do N4 (D47).
+- [ ] Concluir as medições no CORE com `tools/medir_extras.py` (E1–E3) e registar aqui os resultados.
+- [ ] **Grupo:** decidir se os extras passam para o `main` e entram no relatório.
 
 **Outros elementos (para saber o que depende de nós)**
 - [x] E2 (controlo): tabela de rotas, anúncios, ativação/desativação e reação local a alterações de vizinhos.
@@ -339,6 +378,7 @@ foi feito no cenário 3 (com routers). Em localhost o tempo de substituto coinci
 
 | Data | O que mudou |
 |---|---|
+| 2026-12-13 | **Extras de streaming implementados (branch `extras-streaming`) e documentação atualizada.** D44: `fragment.py`, `--fragment`/`--fec`. D45: `playout.py`, `--playout`/`--playout-k`, uma observação por imagem completa e margem mínima de 10 ms. D46: `feedback.py`, `--receiver-report`, `reports[]` no estado do servidor. Estatísticas do recetor por imagem e por pacote; `ottctl up --stream`, colunas e tabelas novas no `status` e no painel; `tools/medir_extras.py`. D47: os 71 % de perdas do N4 eram um defeito do `ottctl` (`netem` no acesso do O3, atravessado duas vezes); corrigido em `hop_link`, o N4 mede agora 43,9–48,4 % (3×). 389 testes passam. As medições completas dos extras no CORE estão por concluir. |
 | 2026-12-13 | **Extras de streaming planeados (branch `extras-streaming`), por implementar:** D44 (fragmentação e paridade XOR), D45 (playout adaptativo) e D46 (`RECEIVER_REPORT`), todos opcionais e desligados por omissão; `protocolo.md` §3.6 e §3.9. `GUIAO_DEFESA.md` ganha a comparação com o PIM e a explicação da paridade e do playout. |
 | 2026-12-13 | **Cenário 2 refeito (D43) e ensaiado no CORE; ensaios 6 e 8 do cenário 3 repetidos; relatório corrigido.** Cenário 2: `ottctl test` passa (G1–G6, G9, N1, N2, N4; G7, G8 e N3 não se aplicam). Corte silencioso O1–O3 (5×): deteção 4,6–6,7 s, O3 repara via O2 sem `WITHDRAW`, C1 perde 131–133 imagens, C2 nenhuma. Atraso de 20 ms no O1→O3 (4×): troca única em 1,8–1,9 s, 1 imagem perdida, regresso 12–17 s depois. No N4 (10 % de perdas) o C1 perdeu 71 % das imagens, acima dos ≈ 47 % esperados; uma só medição, não investigada. Cenário 3, ensaio 6 (3×, queda do O7): O5 repara via O3; O9 perde 26–30 imagens, O10 0, O11 0–1, O8 parado até o O7 voltar. Ensaio 8 (netem no `eth1` do r9, 20 ms 1× e 40 ms 3×): o O5 troca para o **O6** (não para o O3, como previa a D42) uma só vez em 1,6–1,9 s, sem perdas, e volta ao O7 ≈ 17 s depois. Relatório: a fragmentação em pacotes RTP deixa de ser apresentada como solução para as perdas; cenário 2, tabela de rotas e contagem de testes atualizados. 288 testes passam. |
 | 2026-12-11 | **Limpeza da documentação.** Retirados `ETAPA2.md` (histórico; os resultados estão no relatório), `CENARIO4.md` (o cenário continua em `topologies/`) e o índice `docs/README.md`. As referências a esses ficheiros nas entradas antigas deste registo são históricas. |

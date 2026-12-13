@@ -23,7 +23,10 @@ Os **cinco cenários** (`cenario1` … `cenario5`) estão disponíveis. O painel
 | **Cenário** / **Abrir** | escolhe o cenário (1–5) e liga-se à sessão do CORE que o tem aberto |
 | **Lançar tudo** / **Parar tudo** | arranca os nós (servidores primeiro) ou pára-os todos |
 | **Apresentação** | letra maior para projetar (tecla `p`) |
-| etiquetas | modo atual, e "a trabalhar…" enquanto corre um teste ou um passo da demonstração |
+| etiquetas | modo atual, os extras de streaming ligados (se houver), e "a trabalhar…" enquanto corre um teste ou um passo da demonstração |
+
+O painel não liga os extras de streaming: liga-os com `ottctl up CEN --backend core --stream …` (ver `docs/OTTCTL.md`); o
+**Lançar** e o **Lançar tudo** do painel mantêm os do último `up`.
 
 ## 3. Grafo (esquerda)
 
@@ -47,9 +50,13 @@ Estado do nó escolhido: botões **Lançar / Parar (limpo) / Matar / Congelar / 
 vizinhos com RTT, tabela de rotas, fluxos recebidos (img/s, perdas, jitter, parado ou a chegar), contadores do plano de dados UDP
 (recebidos, reencaminhados, descartados, RPF) e, no servidor de bootstrap, os nós registados.
 
+Com os extras ligados aparecem ainda duas tabelas: **Extras de streaming** nos clientes (modo, pacotes perdidos, imagens
+recuperadas e incompletas, atraso de playout, tardias e jitter de apresentação) e **Relatórios do recetor** no servidor do
+fluxo (pacotes perdidos, jitter, imagens, recuperadas, saltos e há quanto tempo chegou; precisa de `rr=S`).
+
 ### Vídeo
 Mosaico com **o vídeo que cada cliente está a receber**, ao vivo. Cada mosaico diz o cliente, o fluxo, o ficheiro de vídeo, as img/s, as
-perdas, o jitter e **por que nó chega agora o fluxo** (`via O3`; e `de S1` numa subscrição sem servidor fixo). **Cada fluxo tem o seu filme**:
+perdas, o jitter (e, com os extras, as imagens recuperadas e o atraso de playout) e **por que nó chega agora o fluxo** (`via O3`; e `de S1` numa subscrição sem servidor fixo). **Cada fluxo tem o seu filme**:
 o `filme_a` é o filme real (`progex/movie.Mjpeg`) e o `filme_b`, `filme_c` e `filme_d` são vídeos de teste de cores diferentes com o nome do
 fluxo escrito (`videos/`, feitos por `tools/gerar_videos_dos_cenarios.sh`). Um fluxo publicado por dois servidores (o `filme_c` nos cenários 4
 e 5, o `filme_b` no 4) é o **mesmo conteúdo**: ao cair um servidor, o cliente passa para o outro e vê-se o mesmo filme a continuar.
@@ -67,7 +74,8 @@ latência acumulada da rota e a idade do último teste (a cinzento se já é ant
 no grafo e abre os **obstáculos desse caminho**:
 - **Nós**: matar, congelar ou parar cada nó intermédio (funciona nos dois modos);
 - **Troços** (só CORE): para cada ligação overlay do caminho, **+50 ms**, **+200 ms**, **10 % de perdas**, **cortar**, **repor** e **limpar**. O painel
-  descobre o caminho IP verdadeiro entre os dois nós (`ip route get` em cada router) e põe o efeito na ligação do underlay a meio dele;
+  descobre o caminho IP verdadeiro entre os dois nós (`ip route get` em cada router) e põe o efeito numa ligação entre routers
+  a meio dele (se não houver, no acesso do nó folha do troço, D47);
 - **Histórico deste caminho**: as últimas mudanças de montante e de caminho dessa subscrição.
 Por baixo da tabela, a **poupança de tráfego** de cada fluxo: clientes, cópias que saem do servidor, ligações overlay usadas pela árvore e quantas seriam
 precisas sem overlay (a soma dos saltos de cada cliente): é a prova de que o ramo comum leva uma só cópia.
@@ -123,7 +131,8 @@ a vermelho. Por baixo estão as ligações do router (um botão por vizinho): es
 Escolhe uma **ligação do underlay** e aplica **atraso, jitter, perdas e débito** (`tc netem`, nos dois extremos: 30 ms por lado dá ≈ 60 ms
 de RTT). Botões de **atraso rápido** (20, 50, 100, 200 ms) e de **perdas rápidas** (1, 5, 10, 20, 30 %) usam também os valores escritos nos outros campos. **Aplicar**, **Limpar**,
 **Cortar** (link down) e **Repor**. Os efeitos ativos ficam listados, com **Repor toda a rede**. Nota: 10 % de perda de pacotes dá ≈ 45 %
-de imagens perdidas, porque cada imagem vai em vários fragmentos IP e basta perder um.
+de imagens perdidas, porque cada imagem vai em vários fragmentos IP e basta perder um (por cada travessia da ligação). Com
+`--stream fec` deve perder-se muito menos, porque a paridade repõe um fragmento por imagem.
 
 ## 5. Gráficos e eventos (em baixo)
 

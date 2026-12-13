@@ -180,6 +180,15 @@ class ProtocolTest(unittest.TestCase):
         self.assertIsNone(proto.recv_msg(b))
         b.close()
 
+    def test_receiver_report_rejects_oversized_values(self):
+        data = dict(server_id="S1", flow="f", client="C1", ssrc=1, fraction_lost=0.0,
+                    lost=0, highest_seq=1, jitter=0.0, hops=0)
+        proto.validate(make_msg(MsgType.RECEIVER_REPORT, "C1", **data))
+        for field, value in (("client", "x" * 256), ("client", "\ud800"), ("flow", "a\nb"),
+                             ("jitter", 10 ** 400), ("jitter", 1e308), ("lost", 1 << 63)):
+            with self.subTest(field=field), self.assertRaises(ProtocolError):
+                proto.validate(make_msg(MsgType.RECEIVER_REPORT, "C1", **{**data, field: value}))
+
 
 if __name__ == "__main__":
     unittest.main()

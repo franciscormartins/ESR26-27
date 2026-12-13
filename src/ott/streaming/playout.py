@@ -37,6 +37,8 @@ from .rtp import RTP_CLOCK
 
 FIRST_REVIEW = 1.0      # s: revisão do offset do arranque
 _EPS = 1e-6             # s: folga para os erros de vírgula flutuante
+AHEAD_MARGIN = 1.0      # s: uma imagem devida para lá de max_delay + isto é recusada
+MAX_QUEUE = 256         # imagens em espera (12 s a 20/s, muito acima de max_delay)
 
 
 class PlayoutBuffer:
@@ -73,6 +75,7 @@ class PlayoutBuffer:
         self._newest = None         # maior timestamp de imagem (None: sem surto)
         self._played = None         # timestamp da última imagem entregue
         self._late_run = 0
+        self._ahead_run = 0
         self._spurt_ts = None       # timestamp da imagem que abriu o surto
         self._prev_offset = 0.0     # offset do surto anterior
         self._review = 0.0          # duração máxima do surto atual (s)
@@ -119,6 +122,15 @@ class PlayoutBuffer:
                 self.late += 1
                 return False
         self._late_run = 0
+        # o timestamp vem da rede: um valor absurdo ficaria na fila sem nunca vencer
+        if self._due(ts) - arrival > self.max_delay + AHEAD_MARGIN:
+            self._ahead_run += 1
+            if self._ahead_run >= self.late_resync:
+                self.reset()        # não é um caso isolado: recomeçar a estimativa
+            return False
+        self._ahead_run = 0
+        if len(self._queue) >= MAX_QUEUE:
+            return False
         self._queue.insert(pos, (ts, self._due(ts), frame_no, timestamp, frame))
         return True
 

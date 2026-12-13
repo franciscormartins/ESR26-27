@@ -57,8 +57,9 @@ Confirma `docs/ESTADO.md` e `docs/protocolo.md` antes de alterar estas decisões
 - Mantém as dependências numa direção clara: `protocol` valida e serializa;
   `node` gere vizinhos; `bootstrapper` serve a lista de vizinhos a cada nó;
   `routing` decide rotas e ramos; `forwarding` aplica a decisão ao UDP; o
-  subpacote `streaming` (`server`, `client`, `rtp`) cria/consome vídeo; `cli`
-  apenas compõe estas peças. Não dupliques política de routing, parsing de
+  subpacote `streaming` (`server`, `client`, `rtp`, `fragment`, `playout`)
+  cria/consome vídeo; `feedback` envia os relatórios do recetor e só lê a
+  `RoutingTable`; `cli` apenas compõe estas peças. Não dupliques política de routing, parsing de
   mensagens ou gestão de sockets entre camadas, e não deixes a CLI, o streaming
   ou o forwarding modificar diretamente estruturas internas de `RoutingTable`.
 - Uma alteração de protocolo começa em `protocol.py` e em
@@ -141,6 +142,11 @@ de texto ou de documentação dispensam os passos 2 e 4.
 | Anúncios, seleção, `WITHDRAW`, TTL ou subscrições | `tests/test_routing.py` |
 | RPF e encaminhamento UDP | `tests/test_forwarding.py` |
 | Pacote RTP/MJPEG, emissor ou recetor | `tests/test_streaming.py` |
+| Fragmentação e paridade XOR (D44) | `tests/test_fragment.py` |
+| Buffer de playout (D45) | `tests/test_playout.py` |
+| Relatórios do recetor (D46) | `tests/test_feedback.py` |
+| Estado em JSON (`--status-file`) | `tests/test_status.py` |
+| `ottctl`, testes de cenário e painel | `tests/test_ctl.py`, `tests/test_scenarios.py`, `tests/test_web.py` |
 | Opções, validação ou composição da linha de comando | `tests/test_cli.py` |
 | Contratos entre overlay, routing e plano de dados | `tests/test_integration.py` |
 | `ROUTE_TEST` (Etapa 3) e 2 servidores × 2 fluxos | `tests/test_routetest.py` |

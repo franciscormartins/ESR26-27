@@ -297,3 +297,21 @@ class FixedTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostileTimestampTest(unittest.TestCase):
+    """O timestamp vem da rede: não pode encher a fila com imagens que nunca vencem."""
+
+    def test_far_future_images_are_refused_and_do_not_pile_up(self):
+        buf = PlayoutBuffer()
+        self.assertTrue(receive(buf, 1, 0.0))
+        self.assertFalse(buf.push(2, ts(3600.0), b"x", 0.05))
+        self.assertEqual(buf.size, 1)
+
+    def test_persistent_jump_restarts_the_estimate(self):
+        buf = PlayoutBuffer(late_resync=3, spurt_every=1e9, spurt_gap=1e9)
+        receive(buf, 1, 0.0)
+        for i in range(3):
+            self.assertFalse(buf.push(2 + i, ts(3600.0 + i * 0.05), b"x", 0.05 * (i + 1)))
+        self.assertEqual(buf.size, 0)
+        self.assertTrue(buf.push(9, ts(3600.2), b"x", 0.25))

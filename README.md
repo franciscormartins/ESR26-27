@@ -18,7 +18,9 @@ Overlay aplicacional em Python 3, só com a biblioteca standard (a janela de ví
 | `src/ott/live.py` | vista compacta na consola (`ott --live`): bloco fixo com recebidos, origem (vizinho e saltos), destinos e trocas de cada fluxo | apoio aos testes |
 | `src/ott/status.py` | estado de um nó em JSON (`ott --status-file`): vizinhos, tabela de rotas, fluxos e eventos relevantes | apoio aos testes |
 | `src/ott/ctl/`, `bin/ottctl` | orquestração dos cenários 1–5 (lançar nós, falhas, atrasos, obstáculos nos troços, subscrições dos clientes), testes automáticos G/N (qualquer cenário) e A/B/C (cenário 4) e painel web com vídeo, caminhos (`ROUTE_TEST`), escolha de filmes e demonstração guiada; `make dashboard` (CORE); ver `docs/OTTCTL.md` e `docs/PAINEL.md` | apoio aos testes |
-| `src/ott/streaming/` | pacotes de vídeo (cabeçalho origem/fluxo/salto + RTP), emissor MJPEG e recetor UDP | 2/4 |
+| `src/ott/streaming/` | pacotes de vídeo (cabeçalho origem/fluxo/salto + RTP), emissor MJPEG e recetor UDP; `fragment.py` (fragmentos e paridade XOR, D44) e `playout.py` (buffer de playout, D45) | 2/4 |
+| `src/ott/feedback.py` | `RECEIVER_REPORT`: relatórios do recetor, salto a salto até ao servidor (`ott --receiver-report S`, D46; opcional) | extra |
+| `tools/medir_extras.py` | medições dos extras de streaming no CORE (cenário 2) | apoio aos testes |
 | `videos/`, `tools/gerar_video_teste.py` | um vídeo MJPEG diferente por fluxo (`filme_b`, `filme_c`, `filme_d`; o `filme_a` é o filme real) para ver de que servidor vem cada janela do painel | apoio aos testes |
 | `progex/movie.Mjpeg` | o vídeo do código de apoio do livro (Kurose), usado como `filme_a` | 4 |
 | `topologies/` | cenários 1–5 (`.json` do overlay, `.xml` do CORE e `.plano.json` do `ottctl`); `aplicar_frr.py` repõe a config do FRR; `gerar_cenario2.py`, `gerar_cenario4.py` e `gerar_cenario5.py` geram os cenários 2, 4 e 5 | – |
@@ -67,6 +69,30 @@ subscrições locais antes de fechar o nó.
 
 Os ids dos nós têm de existir no ficheiro de topologia (estratégia 2).
 
+## Extras de streaming (opcionais)
+
+Todos desligados por omissão; sem eles cada imagem segue num só pacote RTP e é mostrada logo que chega.
+
+| Opção do `ott` | Onde | Efeito |
+|---|---|---|
+| `--fragment [N]` | servidor (`--publish-flow`) | parte cada imagem em fragmentos de `N` bytes (64 a 1400; 1400 por omissão) |
+| `--fec` | servidor | junta um pacote de paridade XOR a cada imagem (implica `--fragment`); repõe um fragmento perdido por imagem |
+| `--playout adaptive\|MS` | cliente (`--subscribe`) | mostra cada imagem no seu instante de playout, com atraso adaptativo ou fixo (até 2000 ms) |
+| `--playout-k K` | cliente | desvios usados no atraso adaptativo (4 por omissão) |
+| `--receiver-report S` | cliente | envia ao servidor, pelo caminho inverso, um relatório de cada fluxo a cada `S` segundos (0 = não envia) |
+
+```sh
+./bin/ott --serve topologies/cenario1.json -i S1 --publish-flow filme_a --fec
+./bin/ott -i C1 -b 10.0.0.10 --subscribe S1:filme_a --playout adaptive --receiver-report 5 --stats 2
+```
+
+Os nós intermédios reenviam os fragmentos sem os interpretar. Para usar `--receiver-report`, todos os nós do caminho têm de
+ser desta versão: um nó sem o tipo `RECEIVER_REPORT` fecha a ligação ao recebê-lo. Formato em `docs/protocolo.md`
+(§3.6 e §3.9); decisões e limitações em `docs/ESTADO.md`.
+
+Com o `ottctl`: `./bin/ottctl up cenario2 --backend core --stream fragment,fec,playout=adaptive,rr=5`
+(ver `docs/OTTCTL.md`). Para medir: `python3 tools/medir_extras.py` (`--dry-run` mostra o plano sem o CORE).
+
 ## Streaming isolado (sem overlay)
 
 Servidor e cliente de vídeo diretamente por UDP, para testar o plano de dados.
@@ -80,7 +106,8 @@ PYTHONPATH=src python3 -m ott.streaming.server --origin S1 --flow filme_a \
     --video progex/movie.Mjpeg --to 127.0.0.1:6000
 ```
 
-`--no-gui` no cliente mostra só as estatísticas (recebidos, perdidos, descartados, jitter).
+`--no-gui` no cliente mostra só as estatísticas (recebidos, perdidos, descartados, jitter). Estes comandos também aceitam
+`--fragment [N]` e `--fec` (servidor) e `--playout adaptive|MS` e `--playout-k K` (cliente).
 Formato dos pacotes: ver `src/ott/streaming/rtp.py`.
 
 ## Testes

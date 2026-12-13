@@ -32,13 +32,15 @@ log = logging.getLogger("ott.feedback")
 FIELDS = tuple(REQUIRED[MsgType.RECEIVER_REPORT]) + tuple(OPTIONAL[MsgType.RECEIVER_REPORT])
 
 MAX_REPORTS = 256   # pares (fluxo, cliente) guardados na origem
+MAX_AGE = 300.0     # s: um relatório mais antigo é esquecido (o cliente saiu)
 
 
 class ReportRelay:
     """Reenvia (nos nós intermédios) e guarda (na origem) os ``RECEIVER_REPORT``.
 
     ``attach()`` regista o handler; ``latest()`` devolve os relatórios guardados.
-    Quando há mais de ``max_reports`` pares, esquece o atualizado há mais tempo.
+    Quando há mais de ``max_reports`` pares, esquece o atualizado há mais tempo, e
+    ``latest()`` esquece os com mais de ``MAX_AGE`` segundos.
     """
     def __init__(self, node, routing_table, max_reports=MAX_REPORTS):
         self.node = node
@@ -79,7 +81,10 @@ class ReportRelay:
 
         ``t`` é o instante de receção no relógio monotónico (``time.monotonic()``).
         """
+        oldest = time.monotonic() - MAX_AGE
         with self._lock:
+            for key in [k for k, r in self._latest.items() if r["t"] < oldest]:
+                del self._latest[key]
             return {key: dict(report) for key, report in self._latest.items()}
 
     def _store(self, report):

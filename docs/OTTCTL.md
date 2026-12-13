@@ -31,7 +31,7 @@ contra uma sessão real do CORE 9.2.1 (cenário 4): lançamento dos nós, leitur
 | Comando | O que faz |
 |---|---|
 | `ottctl list` | cenários com plano (`topologies/<nome>.plano.json`) |
-| `ottctl up CEN [--backend core\|local] [--spare] [--only A,B] [--verbose]` | lança os nós (servidores primeiro). `--spare` lança também os suplentes (ex.: `O5`) |
+| `ottctl up CEN [--backend core\|local] [--spare] [--only A,B] [--stream OPÇÕES] [--verbose]` | lança os nós (servidores primeiro). `--spare` lança também os suplentes (ex.: `O5`); `--stream` liga os extras de streaming (ver abaixo) |
 | `ottctl down CEN` | pára todos os nós |
 | `ottctl status CEN [-w]` | nó, estado, vizinhos com RTT, rotas ativas e fluxos recebidos (img/s, perdas) |
 | `ottctl routes CEN NÓ` | **tabela de rotas** do nó: montante, saltos, atraso, estado, destinos e candidatos |
@@ -41,9 +41,26 @@ contra uma sessão real do CORE 9.2.1 (cenário 4): lançamento dos nós, leitur
 | `ottctl netem-clear CEN NÓ IFACE` · `ottctl link CEN NÓ IFACE up\|down` | remove o `netem`; liga/desliga uma interface |
 | `ottctl paths CEN` | caminho que o último `ROUTE_TEST` fez até cada cliente (`C1 S1:filme_a  S1 → O1 → O5 → C1`) |
 | `ottctl subs CEN [NÓ FLUXO…] [--reset]` | muda os fluxos que um nó subscreve (relança-o); sem argumentos lista as opções; `--reset` repõe as do plano |
-| `ottctl hop CEN A B [--delay 50ms --loss 10 \| --cut \| --restore \| --clear]` | obstáculo no troço overlay A→B, na ligação do underlay a meio do caminho IP verdadeiro (só `core`) |
+| `ottctl hop CEN A B [--delay 50ms --loss 10 \| --cut \| --restore \| --clear]` | obstáculo no troço overlay A→B, numa ligação do caminho IP verdadeiro (só `core`): entre dois routers, a meio; se não houver, no acesso do nó folha do troço (D47) |
 | `ottctl test CEN [IDS…] [--list] [--repeat N] [--md] [--json F]` | corre os testes automáticos do cenário (ver abaixo); `--repeat` dá mínimo/média/máximo, `--md` uma tabela para o relatório |
 | `ottctl dashboard [CEN] [--backend core\|local] [--session N] [--port 8080]` | painel web (sem `CEN` escolhe-se o cenário no próprio painel) |
+
+## Extras de streaming (`up --stream`)
+
+```sh
+./bin/ottctl up cenario2 --backend core --stream fragment,fec,playout=adaptive,rr=5
+```
+
+Opções separadas por vírgulas: `fragment[=N]` e `fec` (vão para os servidores, `--fragment`/`--fec`), `playout=adaptive|MS` e
+`rr=S` (vão para os clientes, `--playout`/`--receiver-report`; `rr` até 3600). Os valores são validados antes de chegarem à
+linha de comandos. Ficam guardados no `state.json`: os relançamentos de um nó (`start`, `subs`, painel, testes) mantêm-nos.
+Um `up` sem `--only` e sem `--stream` desliga-os; com `--only` mantêm-se. O `status` mostra os extras no cabeçalho, as imagens
+recuperadas e o atraso de playout por fluxo, e uma tabela com os relatórios do recetor que chegaram a cada servidor.
+
+`tools/medir_extras.py` mede os extras no `cenario2` (CORE): relança os nós com as opções de cada caso, põe o `netem` só na
+interface do router virada ao C1 (o C2 é o controlo), mede uma janela e grava em `ott-logs/extras/` (`resultados.json` e
+`resultados.md`). `--dry-run` mostra o plano e a previsão teórica; `--only E1` corre só parte; ao repetir, salta o que já está
+feito (`--novo` recomeça).
 
 ## O painel (guia completo em `docs/PAINEL.md`)
 
@@ -81,6 +98,9 @@ correm no CORE, no caminho ativo de um cliente (atraso, corte de uma ligação, 
 
 - **B3**: com 10 % de perdas de pacotes perdem-se ≈ 44 % das imagens, porque cada imagem JPEG (≈ 8 KiB) vai num só datagrama UDP que
   o IP parte em ≈ 6 fragmentos e basta perder um (esperado 1 − 0,9⁶ ≈ 47 %).
+- **N4**: os 71 % medidos uma vez no cenário 2 vinham de um defeito do próprio `ottctl` (o `netem` ia para o acesso do O3,
+  que o vídeo atravessa duas vezes: ≈ 1 − 0,9¹² ≈ 72 %). Corrigido (D47), mede 43,9 a 48,4 % (3×). Os testes N4 e B3 contam
+  quantas vezes o vídeo atravessa a ligação e ajustam o intervalo esperado aos extras ligados.
 - **B6**: com 100 ms no S1 o C1 troca o `filme_c` para o caminho de 3 saltos; é o comportamento da D34 (latência primeiro), já não o
   "saltos primeiro" da D21.
 
