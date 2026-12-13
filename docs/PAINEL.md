@@ -132,7 +132,9 @@ Escolhe uma **ligação do underlay** e aplica **atraso, jitter, perdas e débit
 de RTT). Botões de **atraso rápido** (20, 50, 100, 200 ms) e de **perdas rápidas** (1, 5, 10, 20, 30 %) usam também os valores escritos nos outros campos. **Aplicar**, **Limpar**,
 **Cortar** (link down) e **Repor**. Os efeitos ativos ficam listados, com **Repor toda a rede**. Nota: 10 % de perda de pacotes dá ≈ 45 %
 de imagens perdidas, porque cada imagem vai em vários fragmentos IP e basta perder um (por cada travessia da ligação). Com
-`--stream fec` deve perder-se muito menos, porque a paridade repõe um fragmento por imagem.
+`--stream fec` perde-se muito menos, porque a paridade repõe um fragmento por imagem (medido no CORE, cenário 2: 18,2 %
+em vez de 49,4 %). Para o playout, `--stream playout=adaptive`: o modo fixo (`playout=60`) fixa o instante com a primeira
+imagem, por isso um atraso aplicado depois pode tornar quase todas tardias (93 % com 50 ± 30 ms).
 
 ## 5. Gráficos e eventos (em baixo)
 

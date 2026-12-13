@@ -379,10 +379,13 @@ substituto em ≈ 7,2 s; arranque simultâneo do cenário 2 (versão anterior, 5
 
 **Streaming** (localhost, `tests/medicoes_streaming.py`, cadeia de 3 saltos, 500 imagens): 0 perdas, cerca de
 0,7 ms por salto, jitter abaixo de 0,25 ms. Cada imagem (8,3 KiB em média) são seis fragmentos IP, por isso com
-10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 44 %). Os extras (paridade e playout)
-ainda não têm resultados completos no CORE: ver secção 15.
+10 % de perdas de pacotes perdem-se ≈ 48 % das imagens (previsto; medido no CORE: 49,4 %).
 
-**Testes:** 389 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
+**Extras** (CORE, cenário 2, 5 repetições; secção 15): imagens perdidas a 1/5/10 % de perdas: base 6,0/27,0/49,4 %, com
+FEC 0,2/5,4/18,2 %. Com 50 ± 30 ms de atraso: sem playout 3,1 % (e 20 ms de jitter no ecrã), adaptativo 0,7 % (0,23 ms no
+ecrã, 56 ms de atraso), fixo 60 ms 93 %.
+
+**Testes:** 392 testes automáticos (`PYTHONPATH=src python3 -m unittest discover -s tests -t .`), com nós reais em
 localhost.
 
 ---
@@ -446,8 +449,7 @@ interfaces; falhou no CORE (D26).
 **Que perdas aguenta o vídeo?** Por omissão, pouco: cada imagem tem em média seis fragmentos IP e perder um perde a
 imagem. Com 1 % de perdas, 6 % das imagens. Como extra, `--fragment` e `--fec` partem a imagem em pacotes RTP e juntam um
 pacote de paridade, que repõe **um** fragmento perdido por imagem; duas perdas na mesma imagem, ou uma rajada, continuam a
-perdê-la. Em teoria, com 10 % de perdas independentes e 7 fragmentos, passa-se de cerca de metade para ≈ 19 % (secção 15;
-a confirmar no CORE).
+perdê-la. Medido no CORE com 10 % de perdas independentes: de 49,4 % para 18,2 % (teoria 17,3 %; secção 15).
 
 **E se o relógio do servidor recuar?** A época é a hora; o servidor só seria aceite ao fim de 30 s. É um risco aceite.
 
@@ -479,8 +481,8 @@ perdas, jitter e imagens perdidas e recuperadas (secção 15).
 - [x] `ROUTE_TEST` ensaiado no CORE (`--route-test 5` num servidor): cada cliente regista `S1>...>Cn`.
 - [x] Cenário 3 com a topologia nova: árvore confirmada no CORE.
 - [x] Ensaios 6 e 8 invertidos repetidos.
-- [ ] Extras: medições no CORE concluídas (`tools/medir_extras.py`) antes de citar números.
-- [ ] Relatório compilado (`make -C docs/relatorio`), 12 páginas ou menos.
+- [x] Extras: medições no CORE concluídas (`tools/medir_extras.py`).
+- [x] Relatório compilado (`make -C docs/relatorio`), 12 páginas ou menos.
 - [ ] `make entrega` gera `entrega/ESR-TP2-PLx-Gy-Codigo.zip` (editar PL e G no `Makefile` ou passar `TURNO=PL3 GRUPO=G3`).
 
 ---
@@ -533,8 +535,8 @@ em ligações físicas partilhadas.
 
 ## 15. Extras de streaming: paridade XOR, playout adaptativo e relatórios
 
-> Implementados na branch `extras-streaming` (D44 a D46), ainda fora do `main`, e cobertos por testes automáticos. As
-> medições completas no CORE ainda não existem: os valores de perdas abaixo são teóricos. São opcionais: sem as opções, o
+> Implementados na branch `extras-streaming` (D44 a D46), ainda fora do `main`, cobertos por testes automáticos e
+> medidos no CORE (cenário 2; ver «Resultados medidos» no fim da secção e `ESTADO.md` secção 7). São opcionais: sem as opções, o
 > sistema é o descrito acima. Ligam-se no `ott` ou com `ottctl up CEN --stream fragment,fec,playout=adaptive,rr=5`.
 
 ### Paridade XOR (`--fragment`, `--fec`)
@@ -548,7 +550,7 @@ Cada imagem é partida em `n` pedaços de até 1400 bytes, um por pacote, e junt
 - **Custo:** um pacote a mais por imagem (com `n = 7`, cerca de 15 %).
 - **Fragmentar sozinho não ajuda.** Com 10 % de perdas independentes e 7 pedaços, perde-se `1 - 0,9^7`, cerca de 52 % das
   imagens (hoje, com 6 fragmentos IP, cerca de 48 %). Com a paridade, a imagem só se perde com 2 ou mais perdas em 8
-  pacotes: `1 - (0,9^8 + 8·0,1·0,9^7)`, cerca de 19 %. São valores teóricos, a confirmar no CORE.
+  pacotes: `1 - (0,9^8 + 8·0,1·0,9^7)`, cerca de 19 % (17,3 % com os tamanhos reais; medido: 18,2 %).
 - Só o servidor e o cliente sabem disto; os nós intermédios reenviam os pacotes como sempre.
 
 ### Playout adaptativo (`--playout adaptive`)
@@ -575,6 +577,22 @@ De `S` em `S` segundos o cliente envia, por fluxo, um `RECEIVER_REPORT` (inspira
 de um destino ativo e reenvia-o até ao servidor, que guarda o último por cliente e o mostra no `status` e no painel. Leva
 perdas, jitter, número de sequência e imagens perdidas e recuperadas, contados por emissão (recomeçam se o servidor
 reiniciar). Está desligado por omissão porque um nó da versão anterior fecha a ligação ao receber o tipo novo.
+
+### Resultados medidos (CORE, cenário 2, `netem` só para o C1)
+
+| Perdas | base | só fragmentado | com FEC |
+|---|---|---|---|
+| 1 % | 6,0 % | 7,2 % | 0,2 % |
+| 5 % | 27,0 % | 29,4 % | 5,4 % |
+| 10 % | 49,4 % | 49,7 % | 18,2 % |
+
+Custo: 7,7 datagramas por imagem contra 6,7 sem paridade. Playout adaptativo: com 20 ± 15 ms, jitter no ecrã de 10,9 para
+0,14 ms, 28 ms de atraso, 0,85 % perdidas; com 50 ± 30 ms, de 20 para 0,23 ms, 56 ms de atraso, 0,71 % perdidas. Tudo junto
+(5 % e 20 ± 15 ms): 7,1 % perdidas. Relatórios: o servidor viu 9,96 % de perdas no C1 (10 % aplicados) e 0 no C2.
+
+- **Porque é que o atraso fixo de 60 ms perdeu 93 %?** O instante de playout é fixado com a primeira imagem, antes de o
+  `netem` ser aplicado; com mais 50 ± 30 ms os 60 ms já não chegam.
+- **O playout tira o jitter?** Não o da rede, só o da apresentação, à custa de atraso e de algumas imagens tardias.
 
 ### Se perguntarem pelos limites
 

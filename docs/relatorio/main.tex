@@ -18,7 +18,7 @@
 \renewcommand{\textfraction}{0.08}
 \renewcommand{\floatpagefraction}{0.8}
 \newcommand{\ott}{\texttt{ott}}
-\newcommand{\ntestes}{288}
+\newcommand{\ntestes}{392}
 
 \pdfpagewidth=210mm
 \pdfpageheight=297mm
@@ -46,8 +46,10 @@ o quer ver, e o pedido sobe pela árvore até encontrar um nó que já o recebe,
 leva uma única cópia do vídeo, que segue em UDP. Testámos a solução no emulador CORE em cinco cenários,
 com dois servidores e dois fluxos por servidor, e provocámos quedas de nós, atrasos e ligações em baixo.
 Os nós reparam as rotas em milissegundos quando há alternativa e perdem o vídeo durante alguns
-segundos quando a falha só é detetada por \emph{timeout}. Também mostramos onde a solução tem limites,
-como a perda de imagens inteiras quando se perde um só fragmento IP.
+segundos quando a falha só é detetada por \emph{timeout}. Como cada imagem se perde inteira quando se
+perde um só fragmento IP, acrescentámos como extras opcionais uma paridade XOR, que no CORE, com 10\,\% de
+perdas, baixou as imagens perdidas de 49\,\% para 18\,\%, um \emph{buffer} de \emph{playout} adaptativo e
+relatórios do recetor até ao servidor.
 \keywords{Overlay aplicacional \and Encaminhamento por latência \and Multicast aplicacional \and Vídeo em tempo real \and CORE.}
 \end{abstract}
 
@@ -139,6 +141,8 @@ primeiro nó que já recebe o fluxo, e a ligação comum leva uma só cópia.
 Isto permite dois servidores com fluxos diferentes (o requisito mínimo) e também o mesmo fluxo em dois
 servidores, de que falamos na Secção~\ref{sec:proto}.
 
+\textbf{Comparação com o PIM.} A árvore lembra o PIM-SSM: é \emph{opt-in}, há uma árvore por fonte (o par (servidor, fluxo) faz de $(S,G)$), \texttt{ACTIVATE} e \texttt{DEACTIVATE} fazem de \emph{join} e \emph{prune} salto a salto, e o RPF só aceita dados vindos do montante. Não há \emph{Rendezvous Point} nem árvores partilhadas. O PIM consulta o encaminhamento unicast (MRIB); nós construímo-lo com os anúncios periódicos da fonte, medimos a latência e verificamos o RPF pelo id do nó anterior, não pela interface. Só as rotas são \emph{soft state}: os ramos ativados não se renovam, caem com o \texttt{DEACTIVATE}, com a ligação TCP ou com a perda do caminho. Por ser um overlay aplicacional não exige multicast nos \emph{routers}, mas a mesma ligação física pode transportar o vídeo mais do que uma vez.
+
 \subsection{Cenários}
 
 Os três cenários do enunciado estão em \texttt{topologies/} (XML do CORE, overlay em JSON e um
@@ -216,6 +220,7 @@ Tipo & Campos & Função \\
 \texttt{ACTIVATE}/\texttt{DEACTIVATE} & \texttt{server\_id}, \texttt{flow}, (\texttt{subscriber\_id}) & abre/fecha o ramo \\
 \texttt{WITHDRAW} & \texttt{server\_id}, \texttt{flow}, \texttt{epoch} & o nó perdeu o caminho \\
 \texttt{ROUTE\_TEST} & \texttt{server\_id}, \texttt{flow}, \texttt{seq}, \texttt{path} & teste dos percursos \\
+\texttt{RECEIVER\_REPORT} & fluxo, cliente, perdas, \emph{jitter}, \ldots & opcional: relatório do recetor \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -285,7 +290,7 @@ existir na tabela.
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=1cm,y=1cm,
+\begin{tikzpicture}[x=1cm,y=0.78cm,
   vida/.style={dashed,black!40},
   nome/.style={font=\scriptsize,draw,rounded corners=2pt,minimum width=1.2cm},
   msg/.style={-{Stealth[length=1.6mm]},thin},
@@ -320,6 +325,14 @@ duplicadas quando o montante muda e quebra ciclos de dados, e custa uma falha cu
 entrada é identificado pelo identificador que vai no cabeçalho e não pelo IP de origem. Usámos primeiro o
 IP, e falhou no CORE: um router com várias interfaces envia o UDP por uma interface diferente da que
 fez a ligação TCP, e o nó descartava todo o vídeo recebido depois de uma reparação.
+
+Há um formato opcional (\texttt{--fragment}, \texttt{--fec}) em que a imagem segue em vários pacotes RTP de
+até 1400~bytes, com um cabeçalho nosso (mais simples do que o do RFC~2435) de 8~bytes (número da imagem, índice, número de fragmentos e tamanho): os
+dados usam o \emph{payload type}~96 e, com \texttt{--fec}, segue ainda um pacote com o XOR dos fragmentos
+(tipo~97), que repõe um fragmento perdido. Os nós intermédios reenviam os mesmos bytes e, sem as opções, o
+formato é o descrito acima. Outra opção, \texttt{--receiver-report S}, faz o cliente enviar de $S$ em $S$
+segundos um \texttt{RECEIVER\_REPORT} (inspirado no RTCP), que sobe salto a salto pelo montante até ao
+servidor.
 
 \subsection{Teste dos percursos e subscrição de um fluxo em dois servidores}
 
@@ -371,7 +384,8 @@ estado que cada nó escreve (\texttt{--status-file}).
 
 Há \ntestes{} testes automáticos (\texttt{make unit}), com nós reais em localhost para
 as interações entre módulos, e ensaios no CORE 9.2.1 (routers FRR com OSPF, hello de 2~s e dead de 6~s)
-para as falhas e os atrasos. Nos ensaios do CORE, cada ação foi registada com a hora e os tempos saem da
+para as falhas e os atrasos. Quase todos os defeitos só apareceram no CORE ou com nós reais (ligações duplicadas,
+vizinho identificado pelo IP, Nagle no RTT, anúncios velhos em ciclo), e foram corrigidos. Nos ensaios do CORE, cada ação foi registada com a hora e os tempos saem da
 diferença para as horas dos \emph{logs} de cada nó.
 
 \subsection{Overlay}
@@ -437,54 +451,87 @@ Quanto à poupança de tráfego, no cenário~3 o \texttt{filme\_a} com quatro cl
 
 \subsection{Streaming}
 
-Medimos o vídeo em localhost, com uma cadeia S1--A--B--C, um cliente em cada nó e o filme do livro (500
-imagens a 20 por segundo), usando o relógio monotónico partilhado para calcular o atraso de cada imagem
-(Tabela~\ref{tab:stream}). Em localhost não há atraso de rede, por isso o que se vê é o custo do
-programa: cerca de 0,7~ms por salto e um \emph{jitter} abaixo de 0,25~ms, sem perdas.
-
-\begin{table}[t]
-\caption{Vídeo em localhost, cadeia S1--A--B--C (500 imagens por cliente).}
-\label{tab:stream}
-\centering
-\small
-\begin{tabular}{@{}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{\hspace{1.2em}}c@{}}
-\toprule
-Cliente & saltos & perdidas & atraso médio & p95 & \emph{jitter} \\
-\midrule
-A & 1 & 0 & 0,94 ms & 1,14 ms & 0,13 ms \\
-B & 2 & 0 & 1,65 ms & 2,02 ms & 0,18 ms \\
-C & 3 & 0 & 2,32 ms & 2,87 ms & 0,24 ms \\
-\bottomrule
-\end{tabular}
-\end{table}
+Em localhost, numa cadeia S1--A--B--C com o filme do livro (500 imagens a 20 por segundo), não há perdas,
+cada salto acrescenta cerca de 0,7~ms (2,32~ms de atraso médio ao terceiro) e o \emph{jitter} fica abaixo de
+0,25~ms: é o custo do programa.
 
 O que nos preocupa mais é o tamanho das imagens. Cada imagem do filme (8,3~KiB em média) vai num só
 datagrama UDP, que o IP parte em seis fragmentos em média (entre 4 e 10); perdido um fragmento perde-se a
 imagem toda. Com a probabilidade de perda $p$ de um pacote IP, a probabilidade de perder uma imagem de $k$
-fragmentos é $1-(1-p)^k$. Com os tamanhos reais, 1\,\% de perdas dá 6\,\% de imagens perdidas e 10\,\% de
-perdas dá 48\,\%, valor próximo dos 44\,\% que medimos no CORE com \texttt{netem loss 10\%}. Dividir a imagem em
-pacotes RTP que caibam num MTU, como faz o RFC~2435, evitaria a fragmentação IP, mas só por si não baixa
-estas perdas, porque perder um pacote continua a estragar a imagem. Para isso seria preciso redundância,
-por exemplo um pacote de paridade por imagem, ou imagens mais pequenas. Não o fizemos.
+fragmentos é $1-(1-p)^k$. No cenário~1, com 10\,\% de perdas na ligação do C2, um vídeo de imagens mais
+pequenas (três fragmentos) perdeu 25 a 29\,\% das imagens; um atraso de $20 \pm 15$~ms subiu o \emph{jitter}
+de 0,1 para 10 a 12~ms e um atraso fixo de 100~ms não o alterou: o que estraga o vídeo é a variação e a
+perda, não o atraso constante.
 
-No cenário~1 isolámos uma ligação: \texttt{netem} na interface do O2 virada para o C2, com o C1 como
-controlo. Com 10\,\% de perdas, um vídeo de imagens mais pequenas (3 a 4~KiB, três fragmentos) perdeu 25 a
-29\,\% das imagens, a mesma conta com $k=3$. Um atraso de $20 \pm 15$~ms subiu o \emph{jitter} do C2 de 0,1
-para 10 a 12~ms (o C1 ficou em 0,1~ms) e trocou a ordem de algumas imagens, que o cliente descarta. Um
-atraso fixo de 100~ms deixou o \emph{jitter} em 0,07~ms e não fez perder nenhuma imagem: o que estraga o
-vídeo é a variação e a perda, não o atraso constante.
+\subsection{Extras: paridade XOR, playout e relatórios}
 
-\subsection{Problemas que os ensaios mostraram}
+Medimos os extras no CORE (\texttt{tools/medir\_extras.py}), no cenário~2, com o \texttt{netem} apenas na
+interface do router virada ao C1 e o C2 como controlo. Cada repetição mede 60~s, depois de 10~s de
+aquecimento. A Tabela~\ref{tab:perdas} compara o formato por omissão (base), a imagem só fragmentada e a
+fragmentada com paridade.
 
-Quase todos os defeitos só apareceram no CORE ou com nós reais, e vale a pena enumerá-los porque
-mostram o que os testes de uma só máquina escondem. As ligações duplicadas geravam quedas falsas, a
-identificação do vizinho de entrada pelo IP falhava com routers de várias interfaces, o Nagle inflacionava o
-RTT, uma rota retirada aceitava anúncios velhos e formava um ciclo que só o tempo de vida desfazia, e duas
-mensagens de ativação trocavam de ordem. Um cliente com um só vizinho retirava a rota quando o
-montante reparava por um caminho 0,1~ms mais lento (o anúncio deixava de ser viável), e passámos a aceitar
-esse anúncio nos nós que não têm a quem reencaminhar. Por fim, um cliente que subscreve um fluxo
-presente em dois servidores escolhia o servidor antes de ter medido as latências e trocava logo a seguir;
-passou a esperar pelas medições ou 10 segundos.
+\begin{table}[t]
+\caption{Imagens perdidas no C1, em \%: média de 5 repetições e, entre parênteses, o valor teórico com
+perdas independentes.}
+\label{tab:perdas}
+\centering
+\small
+\begin{tabular}{@{}c@{\hspace{1.6em}}c@{\hspace{1.6em}}c@{\hspace{1.6em}}c@{}}
+\toprule
+Perdas de pacotes & base & fragmentado & fragmentado + FEC \\
+\midrule
+1\,\% & 6,0 (6,1) & 7,2 (6,4) & 0,2 (0,2) \\
+5\,\% & 27,0 (27,2) & 29,4 (28,5) & 5,4 (5,3) \\
+10\,\% & 49,4 (47,6) & 49,7 (49,5) & 18,2 (17,3) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As medições seguem a teoria. Só fragmentar não melhora nada, porque perder um pacote continua a estragar a
+imagem; o ganho vem da paridade, que a 10\,\% passa de 49,4 para 18,2\,\% (17,5 a 18,9) e a imagem só se
+perde quando faltam dois ou mais fragmentos. O custo é um datagrama a mais por imagem (7,7 contra 6,7 no
+fragmentado, cerca de 15\,\%). O \texttt{netem} gera perdas independentes; em rajada, várias perdas caem na
+mesma imagem e o ganho seria menor.
+
+No \emph{playout} (\texttt{--playout adaptive}), o cliente mostra cada imagem no instante
+$t + d + \max(4v, 10\,\mathrm{ms})$, em que $t$ vem do \emph{timestamp} RTP e $d$ e $v$ são médias móveis do
+atraso e da sua variação, como no algoritmo de voz de~\cite{kurose}; como o vídeo não tem silêncios,
+recalculamos o valor periodicamente e após três imagens tardias seguidas. A Tabela~\ref{tab:playout}
+compara-o com o envio imediato ao ecrã e com um atraso fixo de 60~ms.
+
+\begin{table}[t]
+\caption{Playout no C1 com atraso e \emph{jitter} do \texttt{netem} (distribuição normal): médias de 5
+repetições; cada janela tem cerca de 1200 imagens. Sem \emph{playout}, as tardias são imagens fora de ordem.}
+\label{tab:playout}
+\centering
+\small
+\begin{tabular}{@{}l l c c c c c@{}}
+\toprule
+Rede & \emph{Playout} & \shortstack{\emph{jitter}\\rede (ms)} & \shortstack{\emph{jitter}\\ecrã (ms)} &
+\shortstack{atraso\\(ms)} & tardias & \shortstack{perdidas\\(\%)} \\
+\midrule
+$20 \pm 15$~ms & desligado & 10,9 & 10,9 & 0 & 0,2 & 0,02 \\
+ & fixo 60~ms & 10,7 & 0,07 & 60 & 28,8 & 2,4 \\
+ & adaptativo & 10,8 & 0,14 & 28 & 10,2 & 0,85 \\
+\midrule
+$50 \pm 30$~ms & desligado & 20,0 & 20,0 & 0 & 37,4 & 3,1 \\
+ & fixo 60~ms & 20,1 & 0,10 & 60 & 1119 & 92,7 \\
+ & adaptativo & 19,9 & 0,23 & 56 & 8,6 & 0,71 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O \emph{playout} não reduz o \emph{jitter} da rede, só o da apresentação, à custa de atraso e de algumas
+imagens tardias. Os 93\,\% do modo fixo têm uma causa concreta: o instante de \emph{playout} é fixado com a
+primeira imagem, que chegou antes de o \texttt{netem} ser aplicado, e os 60~ms deixam de chegar para o
+atraso novo. O adaptativo corrige-se sozinho. Com tudo ligado (5\,\% de perdas e $20 \pm 15$~ms, 3
+repetições) perderam-se 7,1\,\% das imagens (6,5 a 8,0), mais do que só com FEC a 5\,\% (5,4\,\%), porque
+às perdas se somam em média 18 imagens tardias; o atraso de \emph{playout} ficou em 26~ms.
+
+Quanto aos relatórios, num ensaio com 10\,\% de perdas o servidor recebeu do C1 9,96\,\% de pacotes
+perdidos, 214 imagens perdidas e 351 recuperadas, e do C2 zero. Por fim, os testes automáticos do cenário~2
+(\texttt{ottctl test}) passaram sem os extras e com FEC e \emph{playout} adaptativo; no de 10\,\% de perdas,
+o C1 perdeu 44,7\,\% das imagens sem extras e 17,8\,\% com FEC.
 
 \subsection{Dois caminhos e determinismo da árvore}
 
@@ -517,21 +564,22 @@ rotas alternativas, vários clientes a partilhar ramos e dois servidores com doi
 O que funcionou melhor foi a combinação do RTT medido no mesmo \texttt{PING} que mantém a ligação viva com
 a condição de viabilidade do Babel e a histerese: dá caminhos de menor latência sem ciclos e sem
 oscilações, e as reparações com alternativa são praticamente instantâneas. O que funcionou pior foi a
-deteção de falhas que o TCP não anuncia (6~s) e a fragilidade do vídeo à perda de pacotes, por
-causa da fragmentação IP.
+deteção de falhas que o TCP não anuncia (6~s) e, sem os extras, a fragilidade do vídeo à perda de pacotes,
+por causa da fragmentação IP. A paridade XOR reduz muito esse problema com perdas independentes, e o
+\emph{playout} adaptativo troca algumas dezenas de milissegundos por um ritmo regular no ecrã.
 
 Algumas decisões têm um custo que assumimos. A árvore concreta depende do histórico (por causa da
 histerese), a métrica só conta a latência de um RTT medido sobre TCP, e uma troca de montante deixa uma
 falha de uma ou duas imagens por causa do RPF estrito. O ficheiro de topologia do bootstrapper é
 estático. Não há autenticação, e o identificador do nó que vai no datagrama não está protegido.
 
-Com mais tempo, faríamos quatro coisas. Dividir as imagens em pacotes que caibam num MTU, com um pacote de
-paridade (XOR) por imagem, que permite recuperar um pacote perdido. Medir perdas
-e \emph{jitter} com sondas UDP próprias e juntá-las à métrica, já que o TCP esconde as perdas e só as
-mostra como RTT maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os
-pôr no ficheiro de topologia. O \texttt{ROUTE\_TEST} foi ensaiado no CORE no cenário~3 (cinco repetições): todos os clientes recebem
-um caminho igual ao da árvore em 0,5~s e, quando cai um nó desse caminho, o do O9 muda em 1,8~s (por
-exemplo de \texttt{O1>O2>O7>O6>O9} para \texttt{O1>O2>O3>O5>O6>O9} quando cai o O7).
+Com mais tempo, faríamos quatro coisas. Proteger o vídeo contra perdas em rajada, que a paridade de um só
+pacote não resolve (por exemplo, intercalando imagens). Juntar as perdas e o \emph{jitter} à métrica: os
+relatórios do recetor já chegam ao servidor, mas não mexem nas rotas, e o TCP só mostra as perdas como RTT
+maior. Detetar as ligações cortadas mais depressa do que 6~s. E aceitar nós novos sem os pôr no ficheiro de
+topologia. No CORE (cenário~3, cinco repetições),
+o \texttt{ROUTE\_TEST} dá a todos os clientes um caminho igual ao da árvore em 0,5~s e acompanha a mudança
+quando cai um nó.
 
 \begin{thebibliography}{8}
 \bibitem{kurose} Kurose, J., Ross, K.: Computer Networking: A Top-Down Approach, 9.ª ed. Pearson (2025)
